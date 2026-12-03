@@ -227,7 +227,6 @@ function GovernanceRow({
   value,
   governance,
   onGovernanceChange,
-  agentAccessFallback,
 }: {
   label: string;
   /** Optional leading icon next to the label — e.g. distinguishing an
@@ -237,15 +236,13 @@ function GovernanceRow({
   componentEnabled?: boolean;
   onComponentEnabledChange?: (v: boolean) => void;
   /** Left undefined together with `governance` for a row with no Agent
-   * Access question at all (just a label + Component Enabled toggle,
-   * e.g. "Report an Issue") — the Agent Access column then shows
-   * `agentAccessFallback` (e.g. "N/A") instead of the two chips. */
+   * Access question at all — the Agent Access column then renders
+   * blank instead of the two chips. */
   visible?: boolean;
   onVisibleChange?: (v: boolean) => void;
   value?: React.ReactNode;
   governance?: Governance;
   onGovernanceChange?: (v: Governance) => void;
-  agentAccessFallback?: React.ReactNode;
 }) {
   const hasComponentEnabled = componentEnabled !== undefined;
   const gatedOff = hasComponentEnabled && !componentEnabled;
@@ -306,9 +303,7 @@ function GovernanceRow({
               disabled={editableDisabled}
             />
           </>
-        ) : (
-          agentAccessFallback
-        )}
+        ) : null}
       </div>
     </div>
   );
@@ -732,50 +727,6 @@ export function DisplayKeyboardTab() {
   );
 }
 
-/* ── Information tab ──
- * Matches the production agent Settings app: mostly read-only
- * diagnostics (connection status, agent/session IDs, interaction
- * routing), plus one real setting, Logging Configuration > Log Level.
- * Trace/Debug/Info were read from production; the other four are
- * inferred from the standard 7-level scale the dropdown appears to use. */
-const LOG_LEVEL_OPTIONS: SelectOption[] = [
-  { value: "trace", label: "Trace" },
-  { value: "debug", label: "Debug" },
-  { value: "info", label: "Info" },
-  { value: "warn", label: "Warn" },
-  { value: "error", label: "Error" },
-  { value: "fatal", label: "Fatal" },
-  { value: "off", label: "Off" },
-];
-
-export function InformationTab() {
-  const [logLevel, setLogLevel] = useState("error");
-  const [logLevelVisible, setLogLevelVisible] = useState(true);
-  const [logLevelGov, setLogLevelGov] = useState<Governance>("editable");
-  return (
-    <>
-      <div className="rounded-b-lyra-sm border border-lyra-border-subtle">
-        <GovernanceTableHeader />
-        <GovernanceRow
-          label="Log Level"
-          visible={logLevelVisible}
-          onVisibleChange={setLogLevelVisible}
-          governance={logLevelGov}
-          onGovernanceChange={setLogLevelGov}
-          value={
-            <Select options={LOG_LEVEL_OPTIONS} value={logLevel} onValueChange={setLogLevel} className="w-full" />
-          }
-        />
-      </div>
-      <p className="lyra-body-sm mt-3 text-lyra-fg-secondary">
-        The rest of this tab is read-only: platform connection status,
-        agent and session details, and interaction routing. Nothing there
-        to configure, only whether agents see the tab.
-      </p>
-    </>
-  );
-}
-
 /* ── Agent Skills tab ──
  * A read-only, searchable list of the agent's assigned skills in
  * production. No settings — the only admin decision is the tab-level
@@ -787,33 +738,6 @@ export function AgentSkillsTab() {
         Read-only list of the agent's assigned skills, with search and a
         filter. No settings to configure, only whether agents see the tab.
       </p>
-    </div>
-  );
-}
-
-/* ── Sub-tab 4: Report an Issue ──
- * Just one row, and unlike every other row on this page it has no
- * Component Setting or Agent Access question at all — there's no value
- * to configure and no agent-facing visibility/edit decision to make
- * about whether the capability exists, only whether it exists. Both
- * columns show "N/A" (via `value` and `agentAccessFallback`) rather
- * than sitting blank, so it's clear the column was considered and
- * intentionally has nothing, not just missed. */
-const NOT_APPLICABLE = <span className="lyra-body-sm text-lyra-fg-secondary">N/A</span>;
-
-export function ReportAnIssueTab() {
-  const [reportIssueEnabled, setReportIssueEnabled] = useState(true);
-
-  return (
-    <div className="rounded-b-lyra-sm border border-lyra-border-subtle">
-      <GovernanceTableHeader />
-      <GovernanceRow
-        label="Report an Issue"
-        componentEnabled={reportIssueEnabled}
-        onComponentEnabledChange={setReportIssueEnabled}
-        value={NOT_APPLICABLE}
-        agentAccessFallback={NOT_APPLICABLE}
-      />
     </div>
   );
 }

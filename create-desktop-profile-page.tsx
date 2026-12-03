@@ -25,8 +25,6 @@ import {
   LoginVoicePreferencesTab,
   AVNotificationsTab,
   DisplayKeyboardTab,
-  ReportAnIssueTab,
-  InformationTab,
   AgentSkillsTab,
   ReleaseTag,
 } from "./settings-page-tile";
@@ -169,14 +167,23 @@ function SettingsTabHeader({
   titleTag,
   visible,
   onVisibleChange,
+  standalone = false,
 }: {
   title: string;
   titleTag?: React.ReactNode;
   visible: boolean;
   onVisibleChange: (v: boolean) => void;
+  /** A tab with nothing to configure but its visibility: the header is
+   * the whole section, so it closes its own border. */
+  standalone?: boolean;
 }) {
   return (
-    <div className="flex items-center justify-between gap-4 rounded-t-lyra-sm border border-b-0 border-lyra-border-subtle bg-lyra-bg-surface-container-subtle px-4 py-2">
+    <div
+      className={cn(
+        "flex items-center justify-between gap-4 border border-lyra-border-subtle bg-lyra-bg-surface-container-subtle px-4 py-2",
+        standalone ? "rounded-lyra-sm" : "rounded-t-lyra-sm border-b-0"
+      )}
+    >
       <span className="lyra-label text-lyra-fg-secondary">
         {title}
         {titleTag}
@@ -1534,10 +1541,8 @@ export function CreateDesktopProfilePage({
                 title="Information"
                 visible={settingsTabVisible.information}
                 onVisibleChange={setTabVisible("information")}
+                standalone
               />
-              <SettingsTabBody visible={settingsTabVisible.information}>
-                <InformationTab />
-              </SettingsTabBody>
             </section>
             <section>
               <SettingsTabHeader
@@ -1554,10 +1559,8 @@ export function CreateDesktopProfilePage({
                 title="Report Issue"
                 visible={settingsTabVisible["report-issue"]}
                 onVisibleChange={setTabVisible("report-issue")}
+                standalone
               />
-              <SettingsTabBody visible={settingsTabVisible["report-issue"]}>
-                <ReportAnIssueTab />
-              </SettingsTabBody>
             </section>
           </TabPanel>
             </div>
