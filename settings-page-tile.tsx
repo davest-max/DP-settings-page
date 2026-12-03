@@ -326,7 +326,7 @@ export function ReleaseTag({ release, jira }: { release: string; jira?: string }
   return (
     <span
       title={jira ? `${jira} · planned for ${release}` : `Planned for ${release}`}
-      className="ml-2 inline-flex rounded-lyra-xs bg-lyra-bg-active-subtle px-1.5 py-px align-middle text-[10px] font-semibold normal-case leading-4 tracking-normal text-lyra-fg-active-strong"
+      className="ml-2 inline-flex rounded-lyra-xs bg-lyra-accent-pink-soft px-1.5 py-px align-middle text-[10px] font-semibold normal-case leading-4 tracking-normal text-lyra-accent-pink-strong"
     >
       {release}
     </span>
