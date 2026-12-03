@@ -1292,20 +1292,6 @@ export function CreateDesktopProfilePage({
                     aria-label="Unassign & Dismiss Assignments"
                   />
                 </SettingsFieldRow>
-              </div>
-            </section>
-
-            {/* ── (Planned — 27.1) ──
-             * Design direction for capabilities not yet built: AW-64046
-             * (Digital Contact preview/send), AW-61903 (typing
-             * indicators), AW-61857 (Quick Bar / App Space ordering &
-             * pinning), AW-60819 (Screen Pop steal-focus). Kept in its
-             * own section, separate from Additional Settings, so it
-             * reads as forward-looking exploration rather than finished,
-             * shipped configuration. */}
-            <section>
-              <SectionHeader>(Planned — 27.1 / 27.2)</SectionHeader>
-              <div className="flex flex-col rounded-b-lyra-sm border border-lyra-border-subtle">
                 <SettingsFieldRow label="Digital Contact Preview" reviewBadge={<ReleaseTag release="27.1" jira="AW-64046" />}>
                   <Select
                     options={DIGITAL_CONTACT_PREVIEW_OPTIONS}
@@ -1314,12 +1300,6 @@ export function CreateDesktopProfilePage({
                     className="w-[220px]"
                   />
                 </SettingsFieldRow>
-                {/* AW-61857's row used to live here: an "Agent Editable"
-                 * chip + a "Set page order" button opening a modal. Both
-                 * moved up into the Apps section itself — the chip into
-                 * that section's header, the ordering into the rows
-                 * directly — so there's nothing left to configure from
-                 * this section for it. */}
                 <SettingsFieldRow label="Agent-to-Patron Typing Indicators" reviewBadge={<ReleaseTag release="27.2" jira="AW-61903" />}>
                   <Switch
                     size="sm"
