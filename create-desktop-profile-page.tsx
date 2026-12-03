@@ -156,6 +156,56 @@ function SectionHeader({ children }: { children: React.ReactNode }) {
   );
 }
 
+/* AW-35954 (27.2) — header for one Agent Settings Page section, where
+ * each section mirrors one tab of the agent's own Settings app. The
+ * switch on the right hides that entire tab from agents (e.g. Services
+ * Australia hiding Report an Issue), separate from the per-setting
+ * Agent Visible / Agent Editable chips inside the table, which keep a
+ * shown tab's individual settings visible-but-locked. */
+function SettingsTabHeader({
+  title,
+  titleTag,
+  visible,
+  onVisibleChange,
+}: {
+  title: string;
+  titleTag?: React.ReactNode;
+  visible: boolean;
+  onVisibleChange: (v: boolean) => void;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-4 rounded-t-lyra-sm border border-b-0 border-lyra-border-subtle bg-lyra-bg-surface-container-subtle px-4 py-2">
+      <span className="lyra-label text-lyra-fg-secondary">
+        {title}
+        {titleTag}
+      </span>
+      <label className="flex items-center gap-2">
+        <span className={cn("text-[12px] leading-4", visible ? "text-lyra-fg-secondary" : "font-medium text-lyra-fg-default")}>
+          {visible ? "Tab visible to agents" : "Tab hidden from agents"}
+        </span>
+        <ReleaseTag release="27.2" jira="AW-35954" />
+        <Switch
+          size="sm"
+          checked={visible}
+          onCheckedChange={onVisibleChange}
+          aria-label={`Show the ${title} tab to agents`}
+        />
+      </label>
+    </div>
+  );
+}
+
+/** Dims and disables a hidden tab's settings — still shown, so an
+ * admin can see what agents are missing, but there's nothing to
+ * configure while the whole tab is hidden. */
+function SettingsTabBody({ visible, children }: { visible: boolean; children: React.ReactNode }) {
+  return (
+    <div aria-disabled={!visible || undefined} className={cn(!visible && "pointer-events-none opacity-40")}>
+      {children}
+    </div>
+  );
+}
+
 /*
  * A label + trailing-control row inside a section. Shared by both the
  * "Apps" switches and the "Additional Settings" fields so every row's
@@ -836,6 +886,15 @@ export function CreateDesktopProfilePage({
   const [typingIndicators, setTypingIndicators] = useState(true);
   const [quickBarAgentCustomization, setQuickBarAgentCustomization] = useState(true);
   const [screenPopAlwaysStealFocus, setScreenPopAlwaysStealFocus] = useState(false);
+  /* AW-35954 (27.2) — which tabs of the agent's Settings app are shown at all. */
+  const [settingsTabVisible, setSettingsTabVisible] = useState<Record<string, boolean>>({
+    "login-voice": true,
+    "av-notifications": true,
+    "display-keyboard": true,
+    "report-issue": true,
+  });
+  const setTabVisible = (key: string) => (v: boolean) =>
+    setSettingsTabVisible((prev) => ({ ...prev, [key]: v }));
   /* AW-67205 (27.2) — what the Directory app's Agents/Teams lists show
    * for an unavailable agent. Neither selected = generic "Unavailable".
    * The ticket hasn't settled one control vs. two; this shows two. */
@@ -1430,21 +1489,51 @@ export function CreateDesktopProfilePage({
            * `initialSettingsPageInnerTab`) scrolls to it on mount rather
            * than switching to it, since every section is always visible. */}
           <TabPanel active={tab === "settings-page"} className="flex flex-col gap-6 px-6 py-6">
+            <p className="lyra-body-sm text-lyra-fg-secondary">
+              Each section is a tab in the agent's Settings app. Hide a tab to
+              remove it for agents entirely, or keep it and lock individual
+              settings with Agent Visible / Agent Editable.
+            </p>
             <section ref={loginVoiceSectionRef}>
-              <SectionHeader>Login & Voice Preferences</SectionHeader>
-              <LoginVoicePreferencesTab />
+              <SettingsTabHeader
+                title="Login & Voice Preferences"
+                visible={settingsTabVisible["login-voice"]}
+                onVisibleChange={setTabVisible("login-voice")}
+              />
+              <SettingsTabBody visible={settingsTabVisible["login-voice"]}>
+                <LoginVoicePreferencesTab />
+              </SettingsTabBody>
             </section>
             <section ref={avNotificationsSectionRef}>
-              <SectionHeader>A/V Notifications<ReleaseTag release="27.2" jira="AW-60814" /></SectionHeader>
-              <AVNotificationsTab />
+              <SettingsTabHeader
+                title="A/V Notifications"
+                titleTag={<ReleaseTag release="27.2" jira="AW-60814" />}
+                visible={settingsTabVisible["av-notifications"]}
+                onVisibleChange={setTabVisible("av-notifications")}
+              />
+              <SettingsTabBody visible={settingsTabVisible["av-notifications"]}>
+                <AVNotificationsTab />
+              </SettingsTabBody>
             </section>
             <section ref={displayKeyboardSectionRef}>
-              <SectionHeader>Display & Keyboard</SectionHeader>
-              <DisplayKeyboardTab />
+              <SettingsTabHeader
+                title="Display & Keyboard"
+                visible={settingsTabVisible["display-keyboard"]}
+                onVisibleChange={setTabVisible("display-keyboard")}
+              />
+              <SettingsTabBody visible={settingsTabVisible["display-keyboard"]}>
+                <DisplayKeyboardTab />
+              </SettingsTabBody>
             </section>
             <section ref={reportIssueSectionRef}>
-              <SectionHeader>Report an Issue<ReleaseTag release="27.2" jira="AW-35954" /></SectionHeader>
-              <ReportAnIssueTab />
+              <SettingsTabHeader
+                title="Report an Issue"
+                visible={settingsTabVisible["report-issue"]}
+                onVisibleChange={setTabVisible("report-issue")}
+              />
+              <SettingsTabBody visible={settingsTabVisible["report-issue"]}>
+                <ReportAnIssueTab />
+              </SettingsTabBody>
             </section>
           </TabPanel>
             </div>
