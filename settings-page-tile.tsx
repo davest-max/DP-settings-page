@@ -727,21 +727,6 @@ export function DisplayKeyboardTab() {
   );
 }
 
-/* ── Agent Skills tab ──
- * A read-only, searchable list of the agent's assigned skills in
- * production. No settings — the only admin decision is the tab-level
- * show/hide on its section header. */
-export function AgentSkillsTab() {
-  return (
-    <div className="rounded-b-lyra-sm border border-lyra-border-subtle px-4 py-3">
-      <p className="lyra-body-sm text-lyra-fg-secondary">
-        Read-only list of the agent's assigned skills, with search and a
-        filter. No settings to configure, only whether agents see the tab.
-      </p>
-    </div>
-  );
-}
-
 /* ── Placeholder for the page's other two top-level tabs, just enough to
  * show where "Agent Settings Page" sits relative to them. ── */
 function OtherTabPlaceholder({ name }: { name: string }) {

@@ -25,7 +25,6 @@ import {
   LoginVoicePreferencesTab,
   AVNotificationsTab,
   DisplayKeyboardTab,
-  AgentSkillsTab,
   ReleaseTag,
 } from "./settings-page-tile";
 import { AppShellHeader } from "./app-header";
@@ -1549,10 +1548,8 @@ export function CreateDesktopProfilePage({
                 title="Agent Skills"
                 visible={settingsTabVisible["agent-skills"]}
                 onVisibleChange={setTabVisible("agent-skills")}
+                standalone
               />
-              <SettingsTabBody visible={settingsTabVisible["agent-skills"]}>
-                <AgentSkillsTab />
-              </SettingsTabBody>
             </section>
             <section ref={reportIssueSectionRef}>
               <SettingsTabHeader
