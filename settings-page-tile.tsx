@@ -217,6 +217,13 @@ function GovernanceTableHeader() {
  * thing that gates them is Component Enabled — off disables both
  * together, since there's nothing left to configure once the component
  * itself isn't there. */
+/** True inside an Agent Settings Page section whose whole tab is hidden
+ * from agents. Every setting stays editable (its value still applies),
+ * but the Agent Visible / Agent Editable chips stop meaning anything, so
+ * GovernanceRow disables them without changing their values — re-showing
+ * the tab brings each chip back exactly as it was. */
+export const TabHiddenContext = React.createContext(false);
+
 function GovernanceRow({
   label,
   icon,
@@ -247,6 +254,7 @@ function GovernanceRow({
   const hasComponentEnabled = componentEnabled !== undefined;
   const gatedOff = hasComponentEnabled && !componentEnabled;
   const hasAgentAccess = visible !== undefined && governance !== undefined;
+  const tabHidden = React.useContext(TabHiddenContext);
   /* Editable requires Visible — an agent can't be given edit access to
    * something they can't see. Turning Visible off while Editable is on
    * also drops governance back to "locked" so the two never go stale
@@ -287,20 +295,23 @@ function GovernanceRow({
         )}
       </div>
       <div className="flex w-[264px] flex-shrink-0 items-center gap-2">{value}</div>
-      <div className="flex w-[320px] flex-shrink-0 items-center gap-2">
+      <div
+        className="flex w-[320px] flex-shrink-0 items-center gap-2"
+        title={tabHidden && hasAgentAccess ? "Tab hidden from agents. Shows again as set when the tab is visible." : undefined}
+      >
         {hasAgentAccess ? (
           <>
             <ToggleChip
               label="Agent Visible"
               selected={visible}
               onToggle={handleVisibleToggle}
-              disabled={gatedOff}
+              disabled={gatedOff || tabHidden}
             />
             <ToggleChip
               label="Agent Editable"
               selected={governance === "editable"}
               onToggle={() => onGovernanceChange!(governance === "editable" ? "locked" : "editable")}
-              disabled={editableDisabled}
+              disabled={editableDisabled || tabHidden}
             />
           </>
         ) : null}

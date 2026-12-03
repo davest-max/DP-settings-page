@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useState, useRef, useEffect } from "react";
-import { ArrowDown, ArrowUp, Box, CheckCircle2, GripVertical, MinusCircle, Pin, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Box, CheckCircle2, EyeOff, GripVertical, MinusCircle, Pin, Trash2, X } from "lucide-react";
 import {
   cn,
   AdminShell,
@@ -26,6 +26,7 @@ import {
   AVNotificationsTab,
   DisplayKeyboardTab,
   ReleaseTag,
+  TabHiddenContext,
 } from "./settings-page-tile";
 import { AppShellHeader } from "./app-header";
 
@@ -203,14 +204,25 @@ function SettingsTabHeader({
   );
 }
 
-/** Dims and disables a hidden tab's settings — still shown, so an
- * admin can see what agents are missing, but there's nothing to
- * configure while the whole tab is hidden. */
+/** A hidden tab's settings stay fully editable: their values still
+ * apply to agents, who just can't see or change them. Only the Agent
+ * Visible / Agent Editable chips are disabled (via `TabHiddenContext`),
+ * keeping their values for when the tab is shown again. */
 function SettingsTabBody({ visible, children }: { visible: boolean; children: React.ReactNode }) {
   return (
-    <div aria-disabled={!visible || undefined} className={cn(!visible && "pointer-events-none opacity-40")}>
+    <TabHiddenContext.Provider value={!visible}>
+      {!visible && (
+        <div className="flex items-center gap-2 border border-b-0 border-lyra-border-subtle bg-lyra-bg-surface-container-subtle px-4 py-2 text-[12px] leading-4 text-lyra-fg-secondary">
+          <EyeOff className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+          <span>
+            <span className="font-medium text-lyra-fg-default">Hidden from agents.</span> These
+            settings still apply; agents just can't see or change them. Agent Access returns
+            as set when the tab is shown.
+          </span>
+        </div>
+      )}
       {children}
-    </div>
+    </TabHiddenContext.Provider>
   );
 }
 
