@@ -1180,7 +1180,9 @@ export function CreateDesktopProfilePage({
                   </div>
                 </div>
               )}
-              <TabList className="px-6">
+              {/* Sticky so General / Agent Settings Page / Assigned Teams stay
+               * in reach however far down a long tab the admin scrolls. */}
+              <TabList className="sticky top-0 z-10 bg-lyra-bg-surface-base px-6">
                 <Tab active={tab === "settings"} onClick={() => setTab("settings")}>
                   General
                 </Tab>
@@ -1230,7 +1232,7 @@ export function CreateDesktopProfilePage({
             </nav>
 
             {/* ── Workspace Defaults ── */}
-            <section ref={workspaceSectionRef} className="scroll-mt-4">
+            <section ref={workspaceSectionRef} className="scroll-mt-14">
               <SectionHeader>Workspace Defaults</SectionHeader>
               <div className="flex flex-col rounded-b-lyra-sm border border-lyra-border-subtle">
                 <SettingsFieldRow label="Agent Version">
@@ -1260,7 +1262,7 @@ export function CreateDesktopProfilePage({
              * (Directory, Screen Pop) sit in their own group with no
              * switch, but follow the same nesting pattern — so each new
              * Desktop Profiles capability has an obvious home. */}
-            <section ref={appsSectionRef} className="scroll-mt-4">
+            <section ref={appsSectionRef} className="scroll-mt-14">
               <SectionHeader>Apps</SectionHeader>
               <div className="flex flex-col rounded-b-lyra-sm border border-lyra-border-subtle">
                 {APPS.map((app) => {
@@ -1355,7 +1357,7 @@ export function CreateDesktopProfilePage({
             </section>
 
             {/* ── Menu Navigation ── (AW-61857: ordering + pinning) */}
-            <section ref={menuSectionRef} className="scroll-mt-4">
+            <section ref={menuSectionRef} className="scroll-mt-14">
               <SectionHeader>Menu Navigation</SectionHeader>
               <div className="flex flex-col rounded-b-lyra-sm border border-lyra-border-subtle">
                 <NavigationOrderingRow
@@ -1383,7 +1385,7 @@ export function CreateDesktopProfilePage({
             </section>
 
             {/* ── Voice ── */}
-            <section ref={voiceSectionRef} className="scroll-mt-4">
+            <section ref={voiceSectionRef} className="scroll-mt-14">
               <SectionHeader>Voice</SectionHeader>
               <div className="flex flex-col rounded-b-lyra-sm border border-lyra-border-subtle">
                 <SettingsFieldRow
@@ -1415,7 +1417,7 @@ export function CreateDesktopProfilePage({
             </section>
 
             {/* ── Digital Channels ── */}
-            <section ref={digitalSectionRef} className="scroll-mt-4">
+            <section ref={digitalSectionRef} className="scroll-mt-14">
               <SectionHeader>Digital Channels</SectionHeader>
               <div className="flex flex-col rounded-b-lyra-sm border border-lyra-border-subtle">
                 <SettingsFieldRow
@@ -1433,7 +1435,7 @@ export function CreateDesktopProfilePage({
             </section>
 
             {/* ── Contact Handling ── */}
-            <section ref={contactSectionRef} className="scroll-mt-4">
+            <section ref={contactSectionRef} className="scroll-mt-14">
               <SectionHeader>Contact Handling</SectionHeader>
               <div className="flex flex-col rounded-b-lyra-sm border border-lyra-border-subtle">
                 <SettingsFieldRow label="Closed Contact Confirmation">
@@ -1566,19 +1568,19 @@ export function CreateDesktopProfilePage({
            * `initialSettingsPageInnerTab`) scrolls to it on mount rather
            * than switching to it, since every section is always visible. */}
           <TabPanel active={tab === "settings-page"} className="flex flex-col gap-6 px-6 py-6">
-            <section ref={loginVoiceSectionRef}>
+            <section ref={loginVoiceSectionRef} className="scroll-mt-14">
               <SectionHeader>Login & Voice Preferences</SectionHeader>
               <LoginVoicePreferencesTab />
             </section>
-            <section ref={avNotificationsSectionRef}>
+            <section ref={avNotificationsSectionRef} className="scroll-mt-14">
               <SectionHeader>A/V Notifications</SectionHeader>
               <AVNotificationsTab />
             </section>
-            <section ref={displayKeyboardSectionRef}>
+            <section ref={displayKeyboardSectionRef} className="scroll-mt-14">
               <SectionHeader>Display & Keyboard</SectionHeader>
               <DisplayKeyboardTab />
             </section>
-            <section ref={reportIssueSectionRef}>
+            <section ref={reportIssueSectionRef} className="scroll-mt-14">
               <SectionHeader>Report an Issue</SectionHeader>
               <ReportAnIssueTab />
             </section>
