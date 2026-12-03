@@ -732,6 +732,65 @@ export function DisplayKeyboardTab() {
   );
 }
 
+/* ── Information tab ──
+ * Matches the production agent Settings app: mostly read-only
+ * diagnostics (connection status, agent/session IDs, interaction
+ * routing), plus one real setting, Logging Configuration > Log Level.
+ * Trace/Debug/Info were read from production; the other four are
+ * inferred from the standard 7-level scale the dropdown appears to use. */
+const LOG_LEVEL_OPTIONS: SelectOption[] = [
+  { value: "trace", label: "Trace" },
+  { value: "debug", label: "Debug" },
+  { value: "info", label: "Info" },
+  { value: "warn", label: "Warn" },
+  { value: "error", label: "Error" },
+  { value: "fatal", label: "Fatal" },
+  { value: "off", label: "Off" },
+];
+
+export function InformationTab() {
+  const [logLevel, setLogLevel] = useState("error");
+  const [logLevelVisible, setLogLevelVisible] = useState(true);
+  const [logLevelGov, setLogLevelGov] = useState<Governance>("editable");
+  return (
+    <>
+      <div className="rounded-b-lyra-sm border border-lyra-border-subtle">
+        <GovernanceTableHeader />
+        <GovernanceRow
+          label="Log Level"
+          visible={logLevelVisible}
+          onVisibleChange={setLogLevelVisible}
+          governance={logLevelGov}
+          onGovernanceChange={setLogLevelGov}
+          value={
+            <Select options={LOG_LEVEL_OPTIONS} value={logLevel} onValueChange={setLogLevel} className="w-full" />
+          }
+        />
+      </div>
+      <p className="lyra-body-sm mt-3 text-lyra-fg-secondary">
+        The rest of this tab is read-only: platform connection status,
+        agent and session details, and interaction routing. Nothing there
+        to configure, only whether agents see the tab.
+      </p>
+    </>
+  );
+}
+
+/* ── Agent Skills tab ──
+ * A read-only, searchable list of the agent's assigned skills in
+ * production. No settings — the only admin decision is the tab-level
+ * show/hide on its section header. */
+export function AgentSkillsTab() {
+  return (
+    <div className="rounded-b-lyra-sm border border-lyra-border-subtle px-4 py-3">
+      <p className="lyra-body-sm text-lyra-fg-secondary">
+        Read-only list of the agent's assigned skills, with search and a
+        filter. No settings to configure, only whether agents see the tab.
+      </p>
+    </div>
+  );
+}
+
 /* ── Sub-tab 4: Report an Issue ──
  * Just one row, and unlike every other row on this page it has no
  * Component Setting or Agent Access question at all — there's no value

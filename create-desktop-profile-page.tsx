@@ -26,6 +26,8 @@ import {
   AVNotificationsTab,
   DisplayKeyboardTab,
   ReportAnIssueTab,
+  InformationTab,
+  AgentSkillsTab,
   ReleaseTag,
 } from "./settings-page-tile";
 import { AppShellHeader } from "./app-header";
@@ -891,6 +893,8 @@ export function CreateDesktopProfilePage({
     "login-voice": true,
     "av-notifications": true,
     "display-keyboard": true,
+    information: true,
+    "agent-skills": true,
     "report-issue": true,
   });
   const setTabVisible = (key: string) => (v: boolean) =>
@@ -1525,9 +1529,29 @@ export function CreateDesktopProfilePage({
                 <DisplayKeyboardTab />
               </SettingsTabBody>
             </section>
+            <section>
+              <SettingsTabHeader
+                title="Information"
+                visible={settingsTabVisible.information}
+                onVisibleChange={setTabVisible("information")}
+              />
+              <SettingsTabBody visible={settingsTabVisible.information}>
+                <InformationTab />
+              </SettingsTabBody>
+            </section>
+            <section>
+              <SettingsTabHeader
+                title="Agent Skills"
+                visible={settingsTabVisible["agent-skills"]}
+                onVisibleChange={setTabVisible("agent-skills")}
+              />
+              <SettingsTabBody visible={settingsTabVisible["agent-skills"]}>
+                <AgentSkillsTab />
+              </SettingsTabBody>
+            </section>
             <section ref={reportIssueSectionRef}>
               <SettingsTabHeader
-                title="Report an Issue"
+                title="Report Issue"
                 visible={settingsTabVisible["report-issue"]}
                 onVisibleChange={setTabVisible("report-issue")}
               />
