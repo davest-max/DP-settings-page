@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useState, useRef, useEffect } from "react";
-import { ArrowDown, ArrowUp, Box, CheckCircle2, ChevronRight, EyeOff, GripVertical, MinusCircle, Pin, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Box, CheckCircle2, ChevronRight, EyeOff, GripVertical, MinusCircle, Pin, Sparkles, Trash2, X } from "lucide-react";
 import {
   cn,
   AdminShell,
@@ -30,6 +30,17 @@ import {
 } from "./settings-page-tile";
 import { AppShellHeader } from "./app-header";
 import { SettingsTree, AiAssistPanel, type TreeGroup, type TreeNode, type Proposal } from "./settings-tree";
+import {
+  AiGuidedSetup,
+  DraftNodeNote,
+  draftMark,
+  pendingCount,
+  changeCount,
+  useDraftOps,
+  type DraftItem,
+  type SetupPhase,
+  type SetupTarget,
+} from "./ai-guided-setup";
 
 /* ── Sample data — matches the "Create Desktop Profile" Figma frame,
  * reconciled against the real production page at
@@ -1069,8 +1080,18 @@ export function CreateDesktopProfilePage({
    * drafting a profile for a newly-uploaded new-hire cohort (see
    * `DesktopProfilesDemo`) — rather than a blank form, since that's what
    * this page now exists to preview. */
-  const [profileName, setProfileName] = useState("New Employee Training");
-  const [description, setDescription] = useState(
+  /* ── AI-guided setup (proto/ai-guided-setup) ──
+   * New profiles open in AI setup; the header switch flips to the editor
+   * (the tree) and back. Both edit the same state below; `draftItems`
+   * records what AI changed and why. */
+  const guidedCreate = mode === "create" && !showAiDraftPreview;
+  const [setupMode, setSetupMode] = useState<"ai" | "editor">(guidedCreate ? "ai" : "editor");
+  const [setupPhase, setSetupPhase] = useState<SetupPhase>("describe");
+  const [draftItems, setDraftItems] = useState<DraftItem[] | null>(null);
+  const [createNudge, setCreateNudge] = useState(0);
+
+  const [profileName, setProfileName] = useState(guidedCreate ? "" : "New Employee Training");
+  const [description, setDescription] = useState(guidedCreate ? "" :
     "Onboarding profile for the new-hire training cohort uploaded to Team Management this week."
   );
 
@@ -1406,7 +1427,7 @@ export function CreateDesktopProfilePage({
     return t;
   }
 
-  function proposeChanges(text: string): Proposal[] {
+  function wantedChanges(text: string): [AiTarget, boolean][] {
     const targets = aiTargets();
     const byLabel = (label: string) => targets.find((x) => x.label === label);
     const wanted = new Map<AiTarget, boolean>();
@@ -1437,14 +1458,48 @@ export function CreateDesktopProfilePage({
       }
     }
 
-    return [...wanted.entries()]
-      .filter(([tgt, v]) => tgt.get() !== v)
-      .map(([tgt, v], i) => ({
+    return [...wanted.entries()].filter(([tgt, v]) => tgt.get() !== v);
+  }
+
+  function proposeChanges(text: string): Proposal[] {
+    return wantedChanges(text).map(([tgt, v], i) => ({
         id: `${i}-${tgt.label}`,
         label: `${tgt.kind === "tab" ? (v ? "Show" : "Hide") : v ? "Turn on" : "Turn off"} ${tgt.label}`,
         nodeId: tgt.nodeId,
         apply: () => tgt.set(v),
       }));
+  }
+
+  /* ── AI-guided setup wiring ── */
+  const setupTargets: SetupTarget[] = aiTargets().map((t) => ({
+    label: t.label,
+    nodeId: t.nodeId,
+    kind: t.kind,
+    value: t.get(),
+    set: t.set,
+  }));
+  const draftOps = useDraftOps(draftItems, setDraftItems, setupTargets);
+  const draftPending = draftItems ? pendingCount(draftItems) : 0;
+  const draftChanges = draftItems ? changeCount(draftItems) : 0;
+  const markTree = (nodes: TreeNode[]): TreeNode[] =>
+    nodes.map((n) => ({ ...n, ai: draftMark(draftItems, n.id), children: n.children && markTree(n.children) }));
+  const markedTreeGroups = treeGroups.map((g) => ({ ...g, nodes: markTree(g.nodes) }));
+
+  function openEditor(nodeId?: string) {
+    if (nodeId) selectNode(nodeId);
+    setSetupMode("editor");
+  }
+  function backToReview() {
+    setSetupPhase("review");
+    setSetupMode("ai");
+  }
+  function handleCreate() {
+    if (draftPending > 0) {
+      backToReview();
+      setCreateNudge((n) => n + 1);
+      return;
+    }
+    onCreate?.({ name: profileName, description });
   }
 
   /* ── One page per tree node ── */
@@ -1799,15 +1854,81 @@ export function CreateDesktopProfilePage({
                       Ask AI
                     </Button>
                   )}
+                  {guidedCreate && (
+                    <div role="radiogroup" aria-label="Setup view" className="flex h-9 items-center rounded-lyra-sm border border-lyra-border-default p-0.5">
+                      {(["ai", "editor"] as const).map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          role="radio"
+                          aria-checked={setupMode === m}
+                          onClick={() => (m === "ai" && draftItems ? backToReview() : setSetupMode(m))}
+                          className={cn(
+                            "flex h-full items-center gap-1.5 rounded-[5px] px-3 text-[13px] transition-colors",
+                            setupMode === m ? "bg-lyra-bg-active-subtle font-medium text-lyra-fg-active-strong" : "text-lyra-fg-secondary hover:text-lyra-fg-default"
+                          )}
+                        >
+                          {m === "ai" ? (
+                            <>
+                              <Sparkles className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+                              AI setup
+                            </>
+                          ) : (
+                            "Editor"
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   <Button variant="outline" onClick={onCancel}>
                     Cancel
                   </Button>
-                  <Button onClick={() => onCreate?.({ name: profileName, description })}>Create</Button>
+                  {!(guidedCreate && setupMode === "ai") && <Button onClick={handleCreate}>Create</Button>}
                 </>
               )
             }
           >
             <div ref={scrollRef} className="flex flex-1 flex-col overflow-y-auto">
+              {guidedCreate && setupMode === "ai" && (
+                <AiGuidedSetup
+                  phase={setupPhase}
+                  setPhase={setSetupPhase}
+                  targets={setupTargets}
+                  items={draftItems}
+                  setItems={setDraftItems}
+                  profileName={profileName}
+                  setProfileName={setProfileName}
+                  description={description}
+                  setDescription={setDescription}
+                  onOpenEditor={openEditor}
+                  onCreate={handleCreate}
+                  requestChanges={(text) => wantedChanges(text).map(([t, v]) => ({ label: t.label, to: v }))}
+                  nudge={createNudge}
+                />
+              )}
+              <div className={guidedCreate && setupMode === "ai" ? "hidden" : "contents"}>
+              {guidedCreate && draftItems && draftItems.length > 0 && (
+                <div className="mx-6 mt-4 flex items-center gap-3 rounded-lyra-md border border-lyra-border-active bg-lyra-bg-active-subtle px-4 py-2.5">
+                  <Sparkles className="h-4 w-4 flex-shrink-0 text-lyra-fg-active-strong" strokeWidth={2} aria-hidden="true" />
+                  <p className="lyra-body-sm m-0 flex-1 text-lyra-fg-default">
+                    <span className="font-medium">
+                      {draftChanges} AI change{draftChanges === 1 ? "" : "s"}
+                    </span>
+                    {" · "}
+                    {draftPending > 0 ? (
+                      <span className="font-medium text-lyra-status-warning-strong">
+                        {draftPending} decision{draftPending === 1 ? "" : "s"} left
+                      </span>
+                    ) : (
+                      "all decisions made"
+                    )}
+                    <span className="text-lyra-fg-secondary"> · Marked with ✦ in the tree</span>
+                  </p>
+                  <Button variant="outline" size="sm" onClick={backToReview}>
+                    Back to review
+                  </Button>
+                </div>
+              )}
               {aiDraftPreview && (
                 <div className="mx-6 mt-4 flex items-start gap-3 rounded-lyra-md border border-lyra-border-active bg-lyra-bg-active-subtle px-4 py-3">
                   <AiIcon className="mt-0.5 h-5 w-5 flex-shrink-0" />
@@ -1881,11 +2002,14 @@ export function CreateDesktopProfilePage({
             <div className="flex items-start gap-6">
               <aside className="sticky top-[60px] flex max-h-[calc(100vh-190px)] w-[240px] flex-shrink-0 flex-col gap-3 overflow-y-auto pb-4 pr-1">
                 <AiAssistPanel propose={proposeChanges} onApplied={(applied) => applied[0] && selectNode(applied[0].nodeId)} />
-                <SettingsTree groups={treeGroups} selectedId={selectedNode} onSelect={selectNode} />
+                <SettingsTree groups={markedTreeGroups} selectedId={selectedNode} onSelect={selectNode} />
               </aside>
               <div ref={nodePagesRef} className="min-w-0 flex-1">
                 {nodePages.map(([id, page]) => (
                   <div key={id} data-node={id} className={id === selectedNode ? "flex flex-col gap-5" : "hidden"}>
+                    {guidedCreate && draftItems && (
+                      <DraftNodeNote items={draftItems.filter((i) => i.nodeId === id)} ops={draftOps} />
+                    )}
                     {page}
                   </div>
                 ))}
@@ -1985,7 +2109,7 @@ export function CreateDesktopProfilePage({
               />
             </TabPanel>
           )}
-
+              </div>
             </div>
           </AdminShell>
       </ContentArea>

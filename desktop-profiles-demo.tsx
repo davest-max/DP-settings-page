@@ -383,10 +383,9 @@ export function DesktopProfilesDemo() {
   // Landing screen is Desktop Profile TEST's settings table (Update Desktop
   // Profile → Settings tab) rather than the Desktop Profiles list — a Dave
   // request so this profile's settings are front and center on load.
-  const [screen, setScreen] = useState<Screen>({
-    name: "edit",
-    profileId: "desktop-profile-test",
-  });
+  // proto/ai-guided-setup: lands on Create Desktop Profile, which opens in
+  // AI setup — the flow this branch exists to show.
+  const [screen, setScreen] = useState<Screen>({ name: "create" });
   const [profiles, setProfiles] = useState<DesktopProfileRow[]>(INITIAL_PROFILES);
   const [queueItems, setQueueItems] = useState<QueueItemDef[]>(INITIAL_QUEUE_ITEMS);
   const { toasts, addToast, dismissToast } = useToast();

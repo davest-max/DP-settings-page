@@ -20,6 +20,8 @@ export interface TreeNode {
   off?: boolean;
   /** Small trailing label, e.g. "Always on". */
   meta?: string;
+  /** AI-guided setup: AI changed something here, or needs a decision. */
+  ai?: "changed" | "decide";
 }
 
 export interface TreeGroup {
@@ -51,6 +53,7 @@ function TreeRow({
   onToggle,
   onSelect,
   query,
+  aiOnly,
 }: {
   node: TreeNode;
   depth: number;
@@ -59,15 +62,16 @@ function TreeRow({
   onToggle: (id: string) => void;
   onSelect: (id: string, setting?: string) => void;
   query: string;
+  aiOnly?: boolean;
 }) {
   const q = query.trim().toLowerCase();
   const settingHits = q ? (node.settings ?? []).filter((s) => matches(s, q)) : [];
   const childRows = (node.children ?? [])
-    .map((c) => ({ c, visible: !q || subtreeMatches(c, q) }))
+    .map((c) => ({ c, visible: (!q || subtreeMatches(c, q)) && (!aiOnly || subtreeHasAi(c)) }))
     .filter((x) => x.visible)
     .map((x) => x.c);
   const hasChildren = (node.children?.length ?? 0) > 0;
-  const isOpen = q ? childRows.length > 0 : expanded.has(node.id);
+  const isOpen = q || aiOnly ? childRows.length > 0 : expanded.has(node.id);
   const selected = node.id === selectedId;
 
   return (
@@ -104,6 +108,10 @@ function TreeRow({
           )}
         >
           <span className="truncate">{node.label}</span>
+          {node.ai === "changed" && <Sparkles className="h-3.5 w-3.5 flex-shrink-0 text-lyra-fg-active-strong" strokeWidth={2} aria-label="Changed by AI" />}
+          {node.ai === "decide" && (
+            <span className="flex-shrink-0 rounded-full bg-lyra-status-warning-subtle px-1.5 text-[10px] font-medium text-lyra-status-warning-strong">Decide</span>
+          )}
           {node.off && <span className="flex-shrink-0 text-[10px] font-medium uppercase tracking-wide text-lyra-fg-disabled">Off</span>}
           {node.meta && !node.off && (
             <span className="ml-auto flex-shrink-0 text-[10px] text-lyra-fg-disabled">{node.meta}</span>
@@ -139,12 +147,17 @@ function TreeRow({
               onToggle={onToggle}
               onSelect={onSelect}
               query={query}
+              aiOnly={aiOnly}
             />
           ))}
         </ul>
       )}
     </li>
   );
+}
+
+function subtreeHasAi(node: TreeNode): boolean {
+  return !!node.ai || (node.children ?? []).some(subtreeHasAi);
 }
 
 function subtreeMatches(node: TreeNode, q: string): boolean {
@@ -176,6 +189,9 @@ export function SettingsTree({
 }) {
   const [query, setQuery] = useState("");
   const all = groups.flatMap((g) => g.nodes);
+  const anyAi = all.some(subtreeHasAi);
+  const [aiOnlyState, setAiOnly] = useState(false);
+  const aiOnly = anyAi && aiOnlyState;
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(pathTo(all, selectedId) ?? []));
 
   // Keep the selected node's ancestors open when selection changes from outside (AI, review jumps).
@@ -200,7 +216,7 @@ export function SettingsTree({
 
   const q = query.trim().toLowerCase();
   const visibleGroups = groups
-    .map((g) => ({ ...g, nodes: q ? g.nodes.filter((n) => subtreeMatches(n, q)) : g.nodes }))
+    .map((g) => ({ ...g, nodes: g.nodes.filter((n) => (!q || subtreeMatches(n, q)) && (!aiOnly || subtreeHasAi(n))) }))
     .filter((g) => g.nodes.length > 0);
 
   return (
@@ -228,6 +244,22 @@ export function SettingsTree({
           </button>
         )}
         </div>
+        {anyAi && (
+          <button
+            type="button"
+            aria-pressed={aiOnly}
+            onClick={() => setAiOnly((v) => !v)}
+            className={cn(
+              "mt-2 inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[12px] transition-colors",
+              aiOnly
+                ? "border-lyra-border-active bg-lyra-bg-active-subtle font-medium text-lyra-fg-active-strong"
+                : "border-lyra-border-default text-lyra-fg-secondary hover:bg-lyra-state-hover"
+            )}
+          >
+            <Sparkles className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+            AI changes only
+          </button>
+        )}
       </div>
 
       <nav aria-label="Desktop profile settings">
@@ -250,6 +282,7 @@ export function SettingsTree({
                   onToggle={toggle}
                   onSelect={onSelect}
                   query={query}
+                  aiOnly={aiOnly}
                 />
               ))}
             </ul>
