@@ -1176,7 +1176,9 @@ export function CreateDesktopProfilePage({
                   </div>
                 </div>
               )}
-              <TabList className="px-6">
+              {/* Sticky so General / Agent Settings Page / Assigned Teams stay
+               * in reach however far down a long tab the admin scrolls. */}
+              <TabList className="sticky top-0 z-10 bg-lyra-bg-surface-base px-6">
                 <Tab active={tab === "settings"} onClick={() => setTab("settings")}>
                   General
                 </Tab>
@@ -1516,7 +1518,7 @@ export function CreateDesktopProfilePage({
               remove it for agents entirely, or keep it and lock individual
               settings with Agent Visible / Agent Editable.
             </p>
-            <section ref={loginVoiceSectionRef}>
+            <section ref={loginVoiceSectionRef} className="scroll-mt-14">
               <SettingsTabHeader
                 title="Login & Voice Preferences"
                 visible={settingsTabVisible["login-voice"]}
@@ -1526,7 +1528,7 @@ export function CreateDesktopProfilePage({
                 <LoginVoicePreferencesTab />
               </SettingsTabBody>
             </section>
-            <section ref={avNotificationsSectionRef}>
+            <section ref={avNotificationsSectionRef} className="scroll-mt-14">
               <SettingsTabHeader
                 title="A/V Notifications"
                 titleTag={<ReleaseTag release="27.2" jira="AW-60814" />}
@@ -1537,7 +1539,7 @@ export function CreateDesktopProfilePage({
                 <AVNotificationsTab />
               </SettingsTabBody>
             </section>
-            <section ref={displayKeyboardSectionRef}>
+            <section ref={displayKeyboardSectionRef} className="scroll-mt-14">
               <SettingsTabHeader
                 title="Display & Keyboard"
                 visible={settingsTabVisible["display-keyboard"]}
@@ -1563,7 +1565,7 @@ export function CreateDesktopProfilePage({
                 standalone
               />
             </section>
-            <section ref={reportIssueSectionRef}>
+            <section ref={reportIssueSectionRef} className="scroll-mt-14">
               <SettingsTabHeader
                 title="Report Issue"
                 visible={settingsTabVisible["report-issue"]}
