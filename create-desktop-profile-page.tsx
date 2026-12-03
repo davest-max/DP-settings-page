@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useState, useRef, useEffect } from "react";
-import { ArrowDown, ArrowUp, Box, CheckCircle2, GripVertical, MinusCircle, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Box, CheckCircle2, GripVertical, MinusCircle, Pin, Trash2, X } from "lucide-react";
 import {
   cn,
   AdminShell,
@@ -79,6 +79,11 @@ const DIRECTORY_APP_OPTIONS: ToggleChipOption[] = [
   { value: "skills", label: "Skills" },
   { value: "teams", label: "Teams" },
   { value: "standard-address-book", label: "Standard Address Book" },
+];
+
+const UNAVAILABLE_STATUS_OPTIONS: ToggleChipOption[] = [
+  { value: "code", label: "Unavailable Code" },
+  { value: "timer", label: "Timer" },
 ];
 
 const OUTBOUND_CALLING_OPTIONS: ToggleChipOption[] = [
@@ -191,6 +196,72 @@ const SettingsFieldRow = React.forwardRef<
   );
 });
 SettingsFieldRow.displayName = "SettingsFieldRow";
+
+/** Small "which release" marker for settings that are still capability
+ * work in Jira rather than shipped — lets a reviewer see at a glance what
+ * the restructure is making room for. */
+function ReleaseTag({ release }: { release: string }) {
+  return (
+    <span className="rounded-lyra-xs bg-lyra-bg-active-subtle px-1.5 py-px text-[10px] font-semibold leading-4 text-lyra-fg-active-strong">
+      {release}
+    </span>
+  );
+}
+
+/* A setting that belongs to one app, nested directly under that app's
+ * row. Indented label, but the control column lands at the exact same x
+ * as `SettingsFieldRow`'s (40px inset + 196px label = 16px + 220px), so
+ * every control on the page still lines up. Disabled (dimmed, inert)
+ * while its parent app is switched off — there's nothing to configure
+ * for an app agents won't have. */
+const SubSettingRow = React.forwardRef<
+  HTMLDivElement,
+  {
+    label: string;
+    children: React.ReactNode;
+    tag?: React.ReactNode;
+    hint?: string;
+    disabled?: boolean;
+    align?: "center" | "start";
+    reviewBadge?: React.ReactNode;
+    highlighted?: boolean;
+  }
+>(({ label, children, tag, hint, disabled, align = "center", reviewBadge, highlighted }, ref) => (
+  <div
+    ref={ref}
+    className={cn(
+      "flex gap-6 border-t border-lyra-border-subtle py-2.5 pl-10 pr-4",
+      align === "center" ? "items-center" : "items-start",
+      highlighted && "bg-lyra-bg-active-subtle ring-1 ring-inset ring-lyra-border-active"
+    )}
+  >
+    <div className={cn("flex w-[196px] flex-shrink-0 flex-col gap-0.5", disabled && "opacity-50")}>
+      <span className="flex items-center gap-2 text-[13px] font-medium leading-5 text-lyra-fg-default">
+        {label}
+        {tag}
+        {reviewBadge}
+      </span>
+      {hint && <span className="text-[11px] leading-4 text-lyra-fg-secondary">{hint}</span>}
+    </div>
+    <div
+      aria-disabled={disabled || undefined}
+      className={cn("flex flex-1 items-center", disabled && "pointer-events-none opacity-50")}
+    >
+      {children}
+    </div>
+  </div>
+));
+SubSettingRow.displayName = "SubSettingRow";
+
+/** A divider inside the Apps list separating switchable apps from the
+ * always-available core ones. */
+function AppsGroupLabel({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="border-t border-lyra-border-subtle bg-lyra-bg-surface-container-subtle px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-lyra-fg-secondary">
+      {children}
+    </div>
+  );
+}
 
 /* AW-61857, rev. 2 — Dave's call: scale the first pass back. The Apps
  * rows above go back to plain toggle rows (no grip, no arrows, no
@@ -312,6 +383,47 @@ function AppMoveButton({
   );
 }
 
+/** AW-61857 (27.2) — pin an item for agents by default. Same 16px
+ * footprint as the up/down arrows beside it so the row doesn't grow;
+ * filled + accent-colored when pinned so pinned items scan as a set. */
+function PinButton({
+  pinned,
+  disabled,
+  label,
+  onToggle,
+}: {
+  pinned: boolean;
+  disabled: boolean;
+  label: string;
+  onToggle: () => void;
+}) {
+  const action = pinned ? `Unpin ${label}` : `Pin ${label}`;
+  return (
+    <Tooltip content={pinned ? "Unpin" : "Pin"} placement="top" asLabel disabled={disabled}>
+      <button
+        type="button"
+        disabled={disabled}
+        aria-pressed={pinned}
+        aria-label={action}
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggle();
+        }}
+        className={cn(
+          "flex h-4 w-4 shrink-0 items-center justify-center rounded-lyra-xs border transition-colors",
+          disabled
+            ? "cursor-not-allowed border-transparent text-lyra-fg-disabled"
+            : pinned
+              ? "border-lyra-border-active bg-lyra-bg-active-subtle text-lyra-fg-active-strong"
+              : "border-lyra-border-subtle text-lyra-fg-secondary hover:bg-lyra-state-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lyra-border-focus"
+        )}
+      >
+        <Pin className="h-2.5 w-2.5" strokeWidth={2} fill={pinned ? "currentColor" : "none"} />
+      </button>
+    </Tooltip>
+  );
+}
+
 /** One of the two independent lists inside the "Navigation" row's
  * always-open Menu Navigation section. `items` is the caller's fully
  * ordered list, on-items first — everything from index `onCount`
@@ -330,9 +442,14 @@ function MiniOrderList({
   onMoveDown,
   widthClassName,
   showOverflowLabel = true,
+  pinnedKeys,
+  onTogglePin,
 }: {
   items: OrderListItem[];
   onCount: number;
+  /** AW-61857 (27.2) — items an admin has pinned for agents by default. */
+  pinnedKeys: Set<string>;
+  onTogglePin: (key: string) => void;
   draggingKey: string | null;
   onDragStart: (key: string) => void;
   onDragEnter: (key: string) => void;
@@ -394,6 +511,12 @@ function MiniOrderList({
                 />
                 <span className="flex-1 truncate">{item.label}</span>
                 <div className="flex items-center gap-0.5">
+                  <PinButton
+                    pinned={!isOff && pinnedKeys.has(item.key)}
+                    disabled={isOff}
+                    label={item.label}
+                    onToggle={() => onTogglePin(item.key)}
+                  />
                   <AppMoveButton
                     direction="up"
                     disabled={isOff || index === 0}
@@ -437,6 +560,10 @@ function NavigationOrderingRow({
   onNavMoveDown,
   onAppSpaceMoveUp,
   onAppSpaceMoveDown,
+  pinnedNav,
+  pinnedAppSpace,
+  onToggleNavPin,
+  onToggleAppSpacePin,
 }: {
   agentEditable: boolean;
   onToggleAgentEditable: () => void;
@@ -455,6 +582,10 @@ function NavigationOrderingRow({
   onNavMoveDown: (key: string) => void;
   onAppSpaceMoveUp: (key: string) => void;
   onAppSpaceMoveDown: (key: string) => void;
+  pinnedNav: Set<string>;
+  pinnedAppSpace: Set<string>;
+  onToggleNavPin: (key: string) => void;
+  onToggleAppSpacePin: (key: string) => void;
 }) {
   return (
     <div>
@@ -468,14 +599,19 @@ function NavigationOrderingRow({
          * its longer labels — instead of both stretching to split the
          * full row width. */}
         <div className="flex items-center gap-4">
-          <span className="w-[168px] flex-shrink-0 truncate text-[13px] font-medium leading-5 text-lyra-fg-default">
+          <span className="w-[188px] flex-shrink-0 truncate text-[13px] font-medium leading-5 text-lyra-fg-default">
             Left Menu Order
           </span>
-          <span className="w-[190px] flex-shrink-0 truncate text-[13px] font-medium leading-5 text-lyra-fg-default">
+          <span className="w-[210px] flex-shrink-0 truncate text-[13px] font-medium leading-5 text-lyra-fg-default">
             App Space Menu Order
           </span>
         </div>
         <ToggleChip label="Agent Editable" selected={agentEditable} onToggle={onToggleAgentEditable} />
+        <span className="flex items-center gap-1.5 text-[12px] leading-4 text-lyra-fg-secondary">
+          <Pin className="h-3 w-3" strokeWidth={2} fill="currentColor" aria-hidden="true" />
+          Pinned for agents by default
+          <ReleaseTag release="27.2" />
+        </span>
       </div>
       <div className="flex items-start gap-6 px-4 pb-4">
         <div className="flex gap-4">
@@ -488,7 +624,9 @@ function NavigationOrderingRow({
             onDragEnd={onDragEnd}
             onMoveUp={onNavMoveUp}
             onMoveDown={onNavMoveDown}
-            widthClassName="w-[168px]"
+            widthClassName="w-[188px]"
+            pinnedKeys={pinnedNav}
+            onTogglePin={onToggleNavPin}
           />
           <MiniOrderList
             items={appSpaceItems}
@@ -499,8 +637,10 @@ function NavigationOrderingRow({
             onDragEnd={onDragEnd}
             onMoveUp={onAppSpaceMoveUp}
             onMoveDown={onAppSpaceMoveDown}
-            widthClassName="w-[190px]"
+            widthClassName="w-[210px]"
             showOverflowLabel={false}
+            pinnedKeys={pinnedAppSpace}
+            onTogglePin={onToggleAppSpacePin}
           />
         </div>
       </div>
@@ -763,6 +903,23 @@ export function CreateDesktopProfilePage({
   const [typingIndicators, setTypingIndicators] = useState(true);
   const [quickBarAgentCustomization, setQuickBarAgentCustomization] = useState(true);
   const [screenPopAlwaysStealFocus, setScreenPopAlwaysStealFocus] = useState(false);
+  /* AW-67205 (27.2) — which parts of an unavailable agent's status the
+   * Directory app's Agents/Teams lists show. The ticket hasn't decided
+   * between one all-or-nothing control and independent ones, so this
+   * prototypes the independent version: neither selected = the generic
+   * "Unavailable" label. */
+  const [unavailableStatusDisplay, setUnavailableStatusDisplay] = useState<string[]>(["code", "timer"]);
+  /* AW-61857 (27.2) — items pinned for agents by default in each menu. */
+  const [pinnedNav, setPinnedNav] = useState<Set<string>>(() => new Set(["nav-desk", "nav-search"]));
+  const [pinnedAppSpace, setPinnedAppSpace] = useState<Set<string>>(() => new Set(["appspace-desk"]));
+  function togglePinned(setter: React.Dispatch<React.SetStateAction<Set<string>>>, key: string) {
+    setter((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
 
   /* AW-61857, rev. 2 — order lives in its own "Navigation" section
    * (see `NavigationOrderingRow` above), not on the Apps rows
@@ -879,6 +1036,22 @@ export function CreateDesktopProfilePage({
     reviewItemRefs[pendingReviewJump].current?.scrollIntoView({ behavior: "smooth", block: "center" });
     setPendingReviewJump(null);
   }, [pendingReviewJump, tab]);
+
+  /* ── General tab sections, for the "Jump to" bar ── */
+  const workspaceSectionRef = useRef<HTMLElement>(null);
+  const appsSectionRef = useRef<HTMLElement>(null);
+  const menuSectionRef = useRef<HTMLElement>(null);
+  const voiceSectionRef = useRef<HTMLElement>(null);
+  const digitalSectionRef = useRef<HTMLElement>(null);
+  const contactSectionRef = useRef<HTMLElement>(null);
+  const generalSections = [
+    { key: "workspace", label: "Workspace Defaults", ref: workspaceSectionRef },
+    { key: "apps", label: "Apps", ref: appsSectionRef },
+    { key: "menu", label: "Menu Navigation", ref: menuSectionRef },
+    { key: "voice", label: "Voice", ref: voiceSectionRef },
+    { key: "digital", label: "Digital Channels", ref: digitalSectionRef },
+    { key: "contact", label: "Contact Handling", ref: contactSectionRef },
+  ];
 
   /* ── Agent Settings Page deep link ──
    * All 4 sections are always on the page now (see the "settings-page"
@@ -1039,48 +1212,150 @@ export function CreateDesktopProfilePage({
               />
             </div>
 
+            {/* ── Jump to section ──
+             * The General tab now carries six sections; this keeps any one
+             * of them a click away instead of a long scroll. */}
+            <nav aria-label="Jump to section" className="flex flex-wrap items-center gap-2">
+              <span className="text-[12px] font-medium text-lyra-fg-secondary">Jump to</span>
+              {generalSections.map((s) => (
+                <button
+                  key={s.key}
+                  type="button"
+                  onClick={() => s.ref.current?.scrollIntoView({ behavior: "smooth", block: "start" })}
+                  className="rounded-full border border-lyra-border-subtle px-3 py-1 text-[12px] leading-4 text-lyra-fg-action transition-colors hover:bg-lyra-state-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lyra-border-focus"
+                >
+                  {s.label}
+                </button>
+              ))}
+            </nav>
+
+            {/* ── Workspace Defaults ── */}
+            <section ref={workspaceSectionRef} className="scroll-mt-4">
+              <SectionHeader>Workspace Defaults</SectionHeader>
+              <div className="flex flex-col rounded-b-lyra-sm border border-lyra-border-subtle">
+                <SettingsFieldRow label="Agent Version">
+                  <Select
+                    options={AGENT_VERSION_OPTIONS}
+                    value={agentVersion}
+                    onValueChange={setAgentVersion}
+                    className="w-[220px]"
+                  />
+                </SettingsFieldRow>
+                <SettingsFieldRow label="Default Screen Size">
+                  <Select
+                    options={SCREEN_SIZE_OPTIONS}
+                    value={screenSize}
+                    onValueChange={setScreenSize}
+                    className="w-[220px]"
+                  />
+                </SettingsFieldRow>
+              </div>
+            </section>
+
             {/* ── Apps ──
-             * AW-61857, rev. 2 — these rows are plain again (on/off
-             * only). Reordering lives in its own "Navigation" section
-             * below instead — see `NavigationOrderingRow` above for
-             * why. Agent Settings Page moved out to its own top-level
-             * tab next to General (see the `TabList` above) — it's not
-             * an app toggle, so it no longer has a row here at all. */}
-            <section>
-              <SectionHeader>App Visibility</SectionHeader>
+             * Restructure prototype: every setting that only matters to one
+             * app lives directly under that app's row, instead of in a
+             * catch-all "Additional Settings" section. Switching an app off
+             * dims its settings with it. Apps agents always have
+             * (Directory, Screen Pop) sit in their own group with no
+             * switch, but follow the same nesting pattern — so each new
+             * Desktop Profiles capability has an obvious home. */}
+            <section ref={appsSectionRef} className="scroll-mt-4">
+              <SectionHeader>Apps</SectionHeader>
               <div className="flex flex-col rounded-b-lyra-sm border border-lyra-border-subtle">
                 {APPS.map((app) => {
                   const isReviewItem = aiDraftPreview && app.key === "queue-counter";
                   return (
-                    <SettingsFieldRow
-                      key={app.key}
-                      label={app.label}
-                      ref={isReviewItem ? queueCounterRowRef : undefined}
-                      highlighted={isReviewItem}
-                      reviewBadge={
-                        isReviewItem ? (
-                          <ReviewBadge note="Trainees may not need live Queue Counter visibility yet — confirm before enabling for this cohort." />
-                        ) : undefined
-                      }
-                    >
-                      <Switch
-                        size="sm"
-                        checked={apps[app.key]}
-                        onCheckedChange={(v) => setApps((prev) => ({ ...prev, [app.key]: v }))}
-                        aria-label={app.label}
-                      />
-                    </SettingsFieldRow>
+                    <React.Fragment key={app.key}>
+                      <SettingsFieldRow
+                        label={app.label}
+                        ref={isReviewItem ? queueCounterRowRef : undefined}
+                        highlighted={isReviewItem}
+                        reviewBadge={
+                          isReviewItem ? (
+                            <ReviewBadge note="Trainees may not need live Queue Counter visibility yet — confirm before enabling for this cohort." />
+                          ) : undefined
+                        }
+                      >
+                        <Switch
+                          size="sm"
+                          checked={apps[app.key]}
+                          onCheckedChange={(v) => setApps((prev) => ({ ...prev, [app.key]: v }))}
+                          aria-label={app.label}
+                        />
+                      </SettingsFieldRow>
+                      {app.key === "search" && (
+                        <SubSettingRow
+                          label="Digital Contact Preview"
+                          hint="Interactions tab"
+                          tag={<ReleaseTag release="27.1" />}
+                          disabled={!apps.search}
+                        >
+                          <Select
+                            options={DIGITAL_CONTACT_PREVIEW_OPTIONS}
+                            value={digitalContactPreview}
+                            onValueChange={setDigitalContactPreview}
+                            className="w-[220px]"
+                            disabled={!apps.search}
+                          />
+                        </SubSettingRow>
+                      )}
+                    </React.Fragment>
                   );
                 })}
+
+                <AppsGroupLabel>Always available</AppsGroupLabel>
+                <SettingsFieldRow label="Directory">
+                  <span className="lyra-body-sm text-lyra-fg-secondary">Always on</span>
+                </SettingsFieldRow>
+                <SubSettingRow
+                  label="Search Filters"
+                  align="start"
+                  ref={aiDraftPreview ? directoryAppRowRef : undefined}
+                  highlighted={aiDraftPreview}
+                  reviewBadge={
+                    aiDraftPreview ? (
+                      <ReviewBadge note="Narrowed to this training team by default — confirm that's the right directory scope for new hires." />
+                    ) : undefined
+                  }
+                >
+                  <ToggleChipGroup
+                    options={DIRECTORY_APP_OPTIONS}
+                    values={directoryApp}
+                    onValuesChange={setDirectoryApp}
+                  />
+                </SubSettingRow>
+                <SubSettingRow
+                  label="Unavailable Status"
+                  hint={'Neither shows a generic "Unavailable"'}
+                  tag={<ReleaseTag release="27.2" />}
+                >
+                  <ToggleChipGroup
+                    options={UNAVAILABLE_STATUS_OPTIONS}
+                    values={unavailableStatusDisplay}
+                    onValuesChange={setUnavailableStatusDisplay}
+                  />
+                </SubSettingRow>
+                <SettingsFieldRow label="Screen Pop">
+                  <span className="lyra-body-sm text-lyra-fg-secondary">Always on</span>
+                </SettingsFieldRow>
+                <SubSettingRow
+                  label="Always Take Focus"
+                  hint="Within the contact in focus"
+                  tag={<ReleaseTag release="27.2" />}
+                >
+                  <Switch
+                    size="sm"
+                    checked={screenPopAlwaysStealFocus}
+                    onCheckedChange={setScreenPopAlwaysStealFocus}
+                    aria-label="Screen Pop: Always Take Focus"
+                  />
+                </SubSettingRow>
               </div>
             </section>
 
-            {/* ── Navigation ──
-             * Its own section now, between Apps and Additional Settings,
-             * rather than living as the last row inside Apps — it governs
-             * two whole lists (Left Nav / App Space), not a single
-             * on/off toggle, so it reads oddly folded into that grid. */}
-            <section>
+            {/* ── Menu Navigation ── (AW-61857: ordering + pinning) */}
+            <section ref={menuSectionRef} className="scroll-mt-4">
               <SectionHeader>Menu Navigation</SectionHeader>
               <div className="flex flex-col rounded-b-lyra-sm border border-lyra-border-subtle">
                 <NavigationOrderingRow
@@ -1099,47 +1374,18 @@ export function CreateDesktopProfilePage({
                   onNavMoveDown={(key) => moveNavItem(key, "down")}
                   onAppSpaceMoveUp={(key) => moveAppSpaceItem(key, "up")}
                   onAppSpaceMoveDown={(key) => moveAppSpaceItem(key, "down")}
+                  pinnedNav={pinnedNav}
+                  pinnedAppSpace={pinnedAppSpace}
+                  onToggleNavPin={(key) => togglePinned(setPinnedNav, key)}
+                  onToggleAppSpacePin={(key) => togglePinned(setPinnedAppSpace, key)}
                 />
               </div>
             </section>
 
-            {/* ── Additional Settings ── */}
-            <section>
-              <SectionHeader>Additional Settings</SectionHeader>
+            {/* ── Voice ── */}
+            <section ref={voiceSectionRef} className="scroll-mt-4">
+              <SectionHeader>Voice</SectionHeader>
               <div className="flex flex-col rounded-b-lyra-sm border border-lyra-border-subtle">
-                <SettingsFieldRow label="Agent Version">
-                  <Select
-                    options={AGENT_VERSION_OPTIONS}
-                    value={agentVersion}
-                    onValueChange={setAgentVersion}
-                    className="w-[220px]"
-                  />
-                </SettingsFieldRow>
-                <SettingsFieldRow label="Default Screen Size">
-                  <Select
-                    options={SCREEN_SIZE_OPTIONS}
-                    value={screenSize}
-                    onValueChange={setScreenSize}
-                    className="w-[220px]"
-                  />
-                </SettingsFieldRow>
-                <SettingsFieldRow
-                  label="Directory App"
-                  align="start"
-                  ref={aiDraftPreview ? directoryAppRowRef : undefined}
-                  highlighted={aiDraftPreview}
-                  reviewBadge={
-                    aiDraftPreview ? (
-                      <ReviewBadge note="Narrowed to this training team by default — confirm that's the right directory scope for new hires." />
-                    ) : undefined
-                  }
-                >
-                  <ToggleChipGroup
-                    options={DIRECTORY_APP_OPTIONS}
-                    values={directoryApp}
-                    onValuesChange={setDirectoryApp}
-                  />
-                </SettingsFieldRow>
                 <SettingsFieldRow
                   label="Outbound Calling"
                   align="start"
@@ -1157,14 +1403,6 @@ export function CreateDesktopProfilePage({
                     onValuesChange={setOutboundCalling}
                   />
                 </SettingsFieldRow>
-                <SettingsFieldRow label="Closed Contact Confirmation">
-                  <Switch
-                    size="sm"
-                    checked={closedContactConfirmation}
-                    onCheckedChange={setClosedContactConfirmation}
-                    aria-label="Closed Contact Confirmation"
-                  />
-                </SettingsFieldRow>
                 <SettingsFieldRow label="Show Caller Phone Number">
                   <Switch
                     size="sm"
@@ -1173,43 +1411,17 @@ export function CreateDesktopProfilePage({
                     aria-label="Show Caller Phone Number"
                   />
                 </SettingsFieldRow>
-                <SettingsFieldRow label="Unassign & Dismiss Assignments">
-                  <Switch
-                    size="sm"
-                    checked={unassignDismissAssignments}
-                    onCheckedChange={setUnassignDismissAssignments}
-                    aria-label="Unassign & Dismiss Assignments"
-                  />
-                </SettingsFieldRow>
               </div>
             </section>
 
-            {/* ── (Planned — 27.1) ──
-             * Design direction for capabilities not yet built: AW-64046
-             * (Digital Contact preview/send), AW-61903 (typing
-             * indicators), AW-61857 (Quick Bar / App Space ordering &
-             * pinning), AW-60819 (Screen Pop steal-focus). Kept in its
-             * own section, separate from Additional Settings, so it
-             * reads as forward-looking exploration rather than finished,
-             * shipped configuration. */}
-            <section>
-              <SectionHeader>(Planned — 27.1)</SectionHeader>
+            {/* ── Digital Channels ── */}
+            <section ref={digitalSectionRef} className="scroll-mt-4">
+              <SectionHeader>Digital Channels</SectionHeader>
               <div className="flex flex-col rounded-b-lyra-sm border border-lyra-border-subtle">
-                <SettingsFieldRow label="Digital Contact Preview">
-                  <Select
-                    options={DIGITAL_CONTACT_PREVIEW_OPTIONS}
-                    value={digitalContactPreview}
-                    onValueChange={setDigitalContactPreview}
-                    className="w-[220px]"
-                  />
-                </SettingsFieldRow>
-                {/* AW-61857's row used to live here: an "Agent Editable"
-                 * chip + a "Set page order" button opening a modal. Both
-                 * moved up into the Apps section itself — the chip into
-                 * that section's header, the ordering into the rows
-                 * directly — so there's nothing left to configure from
-                 * this section for it. */}
-                <SettingsFieldRow label="Agent-to-Patron Typing Indicators">
+                <SettingsFieldRow
+                  label="Agent-to-Patron Typing Indicators"
+                  reviewBadge={<ReleaseTag release="27.2" />}
+                >
                   <Switch
                     size="sm"
                     checked={typingIndicators}
@@ -1217,12 +1429,27 @@ export function CreateDesktopProfilePage({
                     aria-label="Agent-to-Patron Typing Indicators"
                   />
                 </SettingsFieldRow>
-                <SettingsFieldRow label="Screen Pops Always Take Focus">
+              </div>
+            </section>
+
+            {/* ── Contact Handling ── */}
+            <section ref={contactSectionRef} className="scroll-mt-4">
+              <SectionHeader>Contact Handling</SectionHeader>
+              <div className="flex flex-col rounded-b-lyra-sm border border-lyra-border-subtle">
+                <SettingsFieldRow label="Closed Contact Confirmation">
                   <Switch
                     size="sm"
-                    checked={screenPopAlwaysStealFocus}
-                    onCheckedChange={setScreenPopAlwaysStealFocus}
-                    aria-label="Screen Pops Always Take Focus"
+                    checked={closedContactConfirmation}
+                    onCheckedChange={setClosedContactConfirmation}
+                    aria-label="Closed Contact Confirmation"
+                  />
+                </SettingsFieldRow>
+                <SettingsFieldRow label="Unassign & Dismiss Assignments">
+                  <Switch
+                    size="sm"
+                    checked={unassignDismissAssignments}
+                    onCheckedChange={setUnassignDismissAssignments}
+                    aria-label="Unassign & Dismiss Assignments"
                   />
                 </SettingsFieldRow>
               </div>
