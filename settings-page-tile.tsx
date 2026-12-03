@@ -320,6 +320,19 @@ function GovernanceRow({
  * rather than an extra column-header row. A stronger top border plus a
  * plain (not container-tinted) background keeps it from visually
  * fusing with `GovernanceTableHeader` directly above it. */
+/** Marks a setting that comes from an upcoming Desktop Profiles
+ * capability rather than shipped behavior. Hover shows the Jira key. */
+export function ReleaseTag({ release, jira }: { release: string; jira?: string }) {
+  return (
+    <span
+      title={jira ? `${jira} · planned for ${release}` : `Planned for ${release}`}
+      className="ml-2 inline-flex rounded-lyra-xs bg-lyra-bg-active-subtle px-1.5 py-px align-middle text-[10px] font-semibold normal-case leading-4 tracking-normal text-lyra-fg-active-strong"
+    >
+      {release}
+    </span>
+  );
+}
+
 function SubGroupLabel({ children }: { children: React.ReactNode }) {
   return (
     <div className="border-t-2 border-lyra-border-default bg-lyra-bg-surface-base px-4 py-2 text-[13px] font-bold text-lyra-fg-default first:border-t-0">
@@ -497,11 +510,15 @@ export function LoginVoicePreferencesTab() {
 interface NotificationEvent {
   key: string;
   label: string;
+  /** AW-60814 (27.2): splits the agent app's single "New Contact" tone
+   * into voice and non-voice. These are the two rows that split lands on. */
+  release?: string;
+  jira?: string;
 }
 const NOTIFICATION_EVENTS: NotificationEvent[] = [
-  { key: "new-voice-call", label: "New Voice Call" },
+  { key: "new-voice-call", label: "New Voice Call", release: "27.2", jira: "AW-60814" },
   { key: "new-agent-message", label: "New Agent Message" },
-  { key: "new-contact", label: "New Digital Contact" },
+  { key: "new-contact", label: "New Digital Contact", release: "27.2", jira: "AW-60814" },
   { key: "new-contact-reply", label: "New Contact Reply" },
   { key: "end-chat-or-call", label: "End Chat or Call" },
 ];
@@ -560,7 +577,10 @@ export function AVNotificationsTab() {
        * section you were scrolled into. */}
       {NOTIFICATION_EVENTS.map((evt) => (
         <React.Fragment key={evt.key}>
-          <SubGroupLabel>{evt.label}</SubGroupLabel>
+          <SubGroupLabel>
+            {evt.label}
+            {evt.release && <ReleaseTag release={evt.release} jira={evt.jira} />}
+          </SubGroupLabel>
           <GovernanceRow
             label="Audio"
             icon={<Volume2 className="h-3.5 w-3.5 text-lyra-fg-secondary" strokeWidth={1.5} aria-hidden="true" />}

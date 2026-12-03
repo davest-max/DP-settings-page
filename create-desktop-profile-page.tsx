@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useState, useRef, useEffect } from "react";
-import { ArrowDown, ArrowUp, Box, CheckCircle2, GripVertical, MinusCircle, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Box, CheckCircle2, GripVertical, MinusCircle, Pin, Trash2, X } from "lucide-react";
 import {
   cn,
   AdminShell,
@@ -26,6 +26,7 @@ import {
   AVNotificationsTab,
   DisplayKeyboardTab,
   ReportAnIssueTab,
+  ReleaseTag,
 } from "./settings-page-tile";
 import { AppShellHeader } from "./app-header";
 
@@ -79,6 +80,11 @@ const DIRECTORY_APP_OPTIONS: ToggleChipOption[] = [
   { value: "skills", label: "Skills" },
   { value: "teams", label: "Teams" },
   { value: "standard-address-book", label: "Standard Address Book" },
+];
+
+const UNAVAILABLE_STATUS_OPTIONS: ToggleChipOption[] = [
+  { value: "code", label: "Unavailable Code" },
+  { value: "timer", label: "Timer" },
 ];
 
 const OUTBOUND_CALLING_OPTIONS: ToggleChipOption[] = [
@@ -312,6 +318,45 @@ function AppMoveButton({
   );
 }
 
+/** AW-61857 (27.2) — pin an item for agents by default. Same 16px
+ * footprint as the up/down arrows beside it, so rows don't grow. */
+function PinButton({
+  pinned,
+  disabled,
+  label,
+  onToggle,
+}: {
+  pinned: boolean;
+  disabled: boolean;
+  label: string;
+  onToggle: () => void;
+}) {
+  return (
+    <Tooltip content={pinned ? "Unpin" : "Pin"} placement="top" asLabel disabled={disabled}>
+      <button
+        type="button"
+        disabled={disabled}
+        aria-pressed={pinned}
+        aria-label={pinned ? `Unpin ${label}` : `Pin ${label}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggle();
+        }}
+        className={cn(
+          "flex h-4 w-4 shrink-0 items-center justify-center rounded-lyra-xs border transition-colors",
+          disabled
+            ? "cursor-not-allowed border-transparent text-lyra-fg-disabled"
+            : pinned
+              ? "border-lyra-border-active bg-lyra-bg-active-subtle text-lyra-fg-active-strong"
+              : "border-lyra-border-subtle text-lyra-fg-secondary hover:bg-lyra-state-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lyra-border-focus"
+        )}
+      >
+        <Pin className="h-2.5 w-2.5" strokeWidth={2} fill={pinned ? "currentColor" : "none"} />
+      </button>
+    </Tooltip>
+  );
+}
+
 /** One of the two independent lists inside the "Navigation" row's
  * always-open Menu Navigation section. `items` is the caller's fully
  * ordered list, on-items first — everything from index `onCount`
@@ -330,9 +375,14 @@ function MiniOrderList({
   onMoveDown,
   widthClassName,
   showOverflowLabel = true,
+  pinnedKeys,
+  onTogglePin,
 }: {
   items: OrderListItem[];
   onCount: number;
+  /** AW-61857 (27.2) — items an admin has pinned for agents by default. */
+  pinnedKeys: Set<string>;
+  onTogglePin: (key: string) => void;
   draggingKey: string | null;
   onDragStart: (key: string) => void;
   onDragEnter: (key: string) => void;
@@ -394,6 +444,12 @@ function MiniOrderList({
                 />
                 <span className="flex-1 truncate">{item.label}</span>
                 <div className="flex items-center gap-0.5">
+                  <PinButton
+                    pinned={!isOff && pinnedKeys.has(item.key)}
+                    disabled={isOff}
+                    label={item.label}
+                    onToggle={() => onTogglePin(item.key)}
+                  />
                   <AppMoveButton
                     direction="up"
                     disabled={isOff || index === 0}
@@ -437,6 +493,10 @@ function NavigationOrderingRow({
   onNavMoveDown,
   onAppSpaceMoveUp,
   onAppSpaceMoveDown,
+  pinnedNav,
+  pinnedAppSpace,
+  onToggleNavPin,
+  onToggleAppSpacePin,
 }: {
   agentEditable: boolean;
   onToggleAgentEditable: () => void;
@@ -455,6 +515,10 @@ function NavigationOrderingRow({
   onNavMoveDown: (key: string) => void;
   onAppSpaceMoveUp: (key: string) => void;
   onAppSpaceMoveDown: (key: string) => void;
+  pinnedNav: Set<string>;
+  pinnedAppSpace: Set<string>;
+  onToggleNavPin: (key: string) => void;
+  onToggleAppSpacePin: (key: string) => void;
 }) {
   return (
     <div>
@@ -468,14 +532,19 @@ function NavigationOrderingRow({
          * its longer labels — instead of both stretching to split the
          * full row width. */}
         <div className="flex items-center gap-4">
-          <span className="w-[168px] flex-shrink-0 truncate text-[13px] font-medium leading-5 text-lyra-fg-default">
+          <span className="w-[188px] flex-shrink-0 truncate text-[13px] font-medium leading-5 text-lyra-fg-default">
             Left Menu Order
           </span>
-          <span className="w-[190px] flex-shrink-0 truncate text-[13px] font-medium leading-5 text-lyra-fg-default">
+          <span className="w-[210px] flex-shrink-0 truncate text-[13px] font-medium leading-5 text-lyra-fg-default">
             App Space Menu Order
           </span>
         </div>
         <ToggleChip label="Agent Editable" selected={agentEditable} onToggle={onToggleAgentEditable} />
+        <span className="flex items-center gap-1.5 text-[12px] leading-4 text-lyra-fg-secondary">
+          <Pin className="h-3 w-3" strokeWidth={2} fill="currentColor" aria-hidden="true" />
+          Pinned for agents by default
+          <ReleaseTag release="27.2" jira="AW-61857" />
+        </span>
       </div>
       <div className="flex items-start gap-6 px-4 pb-4">
         <div className="flex gap-4">
@@ -488,7 +557,9 @@ function NavigationOrderingRow({
             onDragEnd={onDragEnd}
             onMoveUp={onNavMoveUp}
             onMoveDown={onNavMoveDown}
-            widthClassName="w-[168px]"
+            widthClassName="w-[188px]"
+            pinnedKeys={pinnedNav}
+            onTogglePin={onToggleNavPin}
           />
           <MiniOrderList
             items={appSpaceItems}
@@ -499,8 +570,10 @@ function NavigationOrderingRow({
             onDragEnd={onDragEnd}
             onMoveUp={onAppSpaceMoveUp}
             onMoveDown={onAppSpaceMoveDown}
-            widthClassName="w-[190px]"
+            widthClassName="w-[210px]"
             showOverflowLabel={false}
+            pinnedKeys={pinnedAppSpace}
+            onTogglePin={onToggleAppSpacePin}
           />
         </div>
       </div>
@@ -763,6 +836,21 @@ export function CreateDesktopProfilePage({
   const [typingIndicators, setTypingIndicators] = useState(true);
   const [quickBarAgentCustomization, setQuickBarAgentCustomization] = useState(true);
   const [screenPopAlwaysStealFocus, setScreenPopAlwaysStealFocus] = useState(false);
+  /* AW-67205 (27.2) — what the Directory app's Agents/Teams lists show
+   * for an unavailable agent. Neither selected = generic "Unavailable".
+   * The ticket hasn't settled one control vs. two; this shows two. */
+  const [unavailableStatusDisplay, setUnavailableStatusDisplay] = useState<string[]>(["code", "timer"]);
+  /* AW-61857 (27.2) — menu items pinned for agents by default. */
+  const [pinnedNav, setPinnedNav] = useState<Set<string>>(() => new Set(["nav-desk", "nav-search"]));
+  const [pinnedAppSpace, setPinnedAppSpace] = useState<Set<string>>(() => new Set(["appspace-desk"]));
+  function togglePinned(setter: React.Dispatch<React.SetStateAction<Set<string>>>, key: string) {
+    setter((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
 
   /* AW-61857, rev. 2 — order lives in its own "Navigation" section
    * (see `NavigationOrderingRow` above), not on the Apps rows
@@ -1099,6 +1187,10 @@ export function CreateDesktopProfilePage({
                   onNavMoveDown={(key) => moveNavItem(key, "down")}
                   onAppSpaceMoveUp={(key) => moveAppSpaceItem(key, "up")}
                   onAppSpaceMoveDown={(key) => moveAppSpaceItem(key, "down")}
+                  pinnedNav={pinnedNav}
+                  pinnedAppSpace={pinnedAppSpace}
+                  onToggleNavPin={(key) => togglePinned(setPinnedNav, key)}
+                  onToggleAppSpacePin={(key) => togglePinned(setPinnedAppSpace, key)}
                 />
               </div>
             </section>
@@ -1134,11 +1226,30 @@ export function CreateDesktopProfilePage({
                     ) : undefined
                   }
                 >
-                  <ToggleChipGroup
-                    options={DIRECTORY_APP_OPTIONS}
-                    values={directoryApp}
-                    onValuesChange={setDirectoryApp}
-                  />
+                  {/* AW-67205 (27.2) rides along inside the existing
+                   * Directory App row rather than adding a new row —
+                   * it's the same app, so it stays next to its filters. */}
+                  <div className="flex flex-col gap-2.5">
+                    <ToggleChipGroup
+                      options={DIRECTORY_APP_OPTIONS}
+                      values={directoryApp}
+                      onValuesChange={setDirectoryApp}
+                    />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[12px] leading-4 text-lyra-fg-secondary">
+                        Unavailable agents show:
+                      </span>
+                      <ToggleChipGroup
+                        options={UNAVAILABLE_STATUS_OPTIONS}
+                        values={unavailableStatusDisplay}
+                        onValuesChange={setUnavailableStatusDisplay}
+                      />
+                      <span className="text-[11px] leading-4 text-lyra-fg-disabled">
+                        (neither = generic "Unavailable")
+                      </span>
+                      <ReleaseTag release="27.2" jira="AW-67205" />
+                    </div>
+                  </div>
                 </SettingsFieldRow>
                 <SettingsFieldRow
                   label="Outbound Calling"
@@ -1193,9 +1304,9 @@ export function CreateDesktopProfilePage({
              * reads as forward-looking exploration rather than finished,
              * shipped configuration. */}
             <section>
-              <SectionHeader>(Planned — 27.1)</SectionHeader>
+              <SectionHeader>(Planned — 27.1 / 27.2)</SectionHeader>
               <div className="flex flex-col rounded-b-lyra-sm border border-lyra-border-subtle">
-                <SettingsFieldRow label="Digital Contact Preview">
+                <SettingsFieldRow label="Digital Contact Preview" reviewBadge={<ReleaseTag release="27.1" jira="AW-64046" />}>
                   <Select
                     options={DIGITAL_CONTACT_PREVIEW_OPTIONS}
                     value={digitalContactPreview}
@@ -1209,7 +1320,7 @@ export function CreateDesktopProfilePage({
                  * that section's header, the ordering into the rows
                  * directly — so there's nothing left to configure from
                  * this section for it. */}
-                <SettingsFieldRow label="Agent-to-Patron Typing Indicators">
+                <SettingsFieldRow label="Agent-to-Patron Typing Indicators" reviewBadge={<ReleaseTag release="27.2" jira="AW-61903" />}>
                   <Switch
                     size="sm"
                     checked={typingIndicators}
@@ -1217,7 +1328,7 @@ export function CreateDesktopProfilePage({
                     aria-label="Agent-to-Patron Typing Indicators"
                   />
                 </SettingsFieldRow>
-                <SettingsFieldRow label="Screen Pops Always Take Focus">
+                <SettingsFieldRow label="Screen Pops Always Take Focus" reviewBadge={<ReleaseTag release="27.2" jira="AW-60819" />}>
                   <Switch
                     size="sm"
                     checked={screenPopAlwaysStealFocus}
@@ -1344,7 +1455,7 @@ export function CreateDesktopProfilePage({
               <LoginVoicePreferencesTab />
             </section>
             <section ref={avNotificationsSectionRef}>
-              <SectionHeader>A/V Notifications</SectionHeader>
+              <SectionHeader>A/V Notifications<ReleaseTag release="27.2" jira="AW-60814" /></SectionHeader>
               <AVNotificationsTab />
             </section>
             <section ref={displayKeyboardSectionRef}>
@@ -1352,7 +1463,7 @@ export function CreateDesktopProfilePage({
               <DisplayKeyboardTab />
             </section>
             <section ref={reportIssueSectionRef}>
-              <SectionHeader>Report an Issue</SectionHeader>
+              <SectionHeader>Report an Issue<ReleaseTag release="27.2" jira="AW-35954" /></SectionHeader>
               <ReportAnIssueTab />
             </section>
           </TabPanel>
