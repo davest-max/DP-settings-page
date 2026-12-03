@@ -187,17 +187,17 @@ function TonePreviewButton({
  * of 2 unrelated-looking controls. ── */
 function GovernanceTableHeader() {
   return (
-    <div className="flex items-center gap-6 border-b border-lyra-border-subtle bg-lyra-bg-surface-container-subtle px-4 py-2">
-      <span className="w-[190px] flex-shrink-0 text-[11px] font-semibold uppercase tracking-wide text-lyra-fg-secondary">
+    <div className="flex items-center gap-4 border-b border-lyra-border-subtle bg-lyra-bg-surface-container-subtle px-4 py-2">
+      <span className="w-[176px] flex-shrink-0 text-[11px] font-semibold uppercase tracking-wide text-lyra-fg-secondary">
         Setting
       </span>
       <span className="w-[56px] flex-shrink-0 text-[11px] font-semibold uppercase tracking-wide text-lyra-fg-secondary">
         Component Enabled
       </span>
-      <span className="w-[264px] flex-shrink-0 text-[11px] font-semibold uppercase tracking-wide text-lyra-fg-secondary">
+      <span className="w-[228px] flex-shrink-0 text-[11px] font-semibold uppercase tracking-wide text-lyra-fg-secondary">
         Component Setting
       </span>
-      <span className="w-[320px] flex-shrink-0 text-[11px] font-semibold uppercase tracking-wide text-lyra-fg-secondary">
+      <span className="min-w-[200px] flex-1 text-[11px] font-semibold uppercase tracking-wide text-lyra-fg-secondary">
         Agent Access
       </span>
     </div>
@@ -270,10 +270,10 @@ function GovernanceRow({
     }
   };
   return (
-    <div className="flex items-center gap-6 border-t border-lyra-border-subtle px-4 py-3 first:border-t-0">
+    <div data-setting={label} className="flex items-center gap-4 border-t border-lyra-border-subtle px-4 py-3 first:border-t-0">
       <span
         className={cn(
-          "flex w-[190px] flex-shrink-0 items-center gap-1.5 text-[14px] leading-5 text-lyra-fg-default",
+          "flex w-[176px] flex-shrink-0 items-center gap-1.5 text-[14px] leading-5 text-lyra-fg-default",
           /* Icon rows are the paired Audio/Visual labels under an event
            * heading (see `AVNotificationsTab`) — lighter weight so they
            * read as sub-labels under that heading rather than competing
@@ -294,9 +294,9 @@ function GovernanceRow({
           />
         )}
       </div>
-      <div className="flex w-[264px] flex-shrink-0 items-center gap-2">{value}</div>
+      <div className="flex w-[228px] flex-shrink-0 items-center gap-2">{value}</div>
       <div
-        className="flex w-[320px] flex-shrink-0 items-center gap-2"
+        className="flex min-w-[200px] flex-1 flex-wrap items-center gap-2"
         title={tabHidden && hasAgentAccess ? "Tab hidden from agents. Shows again as set when the tab is visible." : undefined}
       >
         {hasAgentAccess ? (

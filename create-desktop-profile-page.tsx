@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useState, useRef, useEffect } from "react";
-import { ArrowDown, ArrowUp, Box, CheckCircle2, EyeOff, GripVertical, MinusCircle, Pin, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Box, CheckCircle2, ChevronRight, EyeOff, GripVertical, MinusCircle, Pin, Trash2, X } from "lucide-react";
 import {
   cn,
   AdminShell,
@@ -29,6 +29,7 @@ import {
   TabHiddenContext,
 } from "./settings-page-tile";
 import { AppShellHeader } from "./app-header";
+import { SettingsTree, AiAssistPanel, type TreeGroup, type TreeNode, type Proposal } from "./settings-tree";
 
 /* ── Sample data — matches the "Create Desktop Profile" Figma frame,
  * reconciled against the real production page at
@@ -98,23 +99,6 @@ const OUTBOUND_CALLING_OPTIONS: ToggleChipOption[] = [
   { value: "transfer", label: "Transfer" },
 ];
 
-interface AppToggleDef {
-  key: string;
-  label: string;
-}
-
-const APPS: AppToggleDef[] = [
-  { key: "search", label: "Search" },
-  { key: "contact-history", label: "Contact History" },
-  { key: "queue-counter", label: "Queue Counter" },
-  { key: "schedule", label: "Schedule" },
-  { key: "wem", label: "WEM" },
-  { key: "launch", label: "Launch" },
-  { key: "custom-workspace", label: "Custom Workspace" },
-  { key: "reporting", label: "Reporting" },
-  { key: "conversations", label: "Internal Chat" },
-];
-
 /* ── Assigned Teams — sample directory of real-looking teams (names
  * mirror the actual production "Add Team" picker), plus one standing in
  * for the new-hire cohort this whole demo is about. Assignment only
@@ -156,76 +140,6 @@ function SectionHeader({ children }: { children: React.ReactNode }) {
   );
 }
 
-/* AW-35954 (27.2) — header for one Agent Settings Page section, where
- * each section mirrors one tab of the agent's own Settings app. The
- * switch on the right hides that entire tab from agents (e.g. Services
- * Australia hiding Report an Issue), separate from the per-setting
- * Agent Visible / Agent Editable chips inside the table, which keep a
- * shown tab's individual settings visible-but-locked. */
-function SettingsTabHeader({
-  title,
-  titleTag,
-  visible,
-  onVisibleChange,
-  standalone = false,
-}: {
-  title: string;
-  titleTag?: React.ReactNode;
-  visible: boolean;
-  onVisibleChange: (v: boolean) => void;
-  /** A tab with nothing to configure but its visibility: the header is
-   * the whole section, so it closes its own border. */
-  standalone?: boolean;
-}) {
-  return (
-    <div
-      className={cn(
-        "flex items-center justify-between gap-4 border border-lyra-border-subtle bg-lyra-bg-surface-container-subtle px-4 py-2",
-        standalone ? "rounded-lyra-sm" : "rounded-t-lyra-sm border-b-0"
-      )}
-    >
-      <span className="lyra-label text-lyra-fg-secondary">
-        {title}
-        {titleTag}
-      </span>
-      <label className="flex items-center gap-2">
-        <span className={cn("text-[12px] leading-4", visible ? "text-lyra-fg-secondary" : "font-medium text-lyra-fg-default")}>
-          {visible ? "Tab visible to agents" : "Tab hidden from agents"}
-        </span>
-        <ReleaseTag release="27.2" jira="AW-35954" />
-        <Switch
-          size="sm"
-          checked={visible}
-          onCheckedChange={onVisibleChange}
-          aria-label={`Show the ${title} tab to agents`}
-        />
-      </label>
-    </div>
-  );
-}
-
-/** A hidden tab's settings stay fully editable: their values still
- * apply to agents, who just can't see or change them. Only the Agent
- * Visible / Agent Editable chips are disabled (via `TabHiddenContext`),
- * keeping their values for when the tab is shown again. */
-function SettingsTabBody({ visible, children }: { visible: boolean; children: React.ReactNode }) {
-  return (
-    <TabHiddenContext.Provider value={!visible}>
-      {!visible && (
-        <div className="flex items-center gap-2 border border-b-0 border-lyra-border-subtle bg-lyra-bg-surface-container-subtle px-4 py-2 text-[12px] leading-4 text-lyra-fg-secondary">
-          <EyeOff className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-          <span>
-            <span className="font-medium text-lyra-fg-default">Hidden from agents.</span> These
-            settings still apply; agents just can't see or change them. Agent Access returns
-            as set when the tab is shown.
-          </span>
-        </div>
-      )}
-      {children}
-    </TabHiddenContext.Provider>
-  );
-}
-
 /*
  * A label + trailing-control row inside a section. Shared by both the
  * "Apps" switches and the "Additional Settings" fields so every row's
@@ -252,6 +166,7 @@ const SettingsFieldRow = React.forwardRef<
   return (
     <div
       ref={ref}
+      data-setting={label}
       className={cn(
         "flex gap-6 border-t border-lyra-border-subtle px-4 py-3 first:border-t-0",
         align === "center" ? "items-center" : "items-start",
@@ -843,6 +758,295 @@ interface CreateDesktopProfilePageProps {
   onOpenAssistant?: () => void;
 }
 
+/* ── Settings tree catalogue (proto/settings-tree) ──
+ * Every app an agent has, in production Agent Workspace's own order, read
+ * from its Customize menu, with each app's real tabs as children. Apps
+ * with a `toggleKey` can be switched off per profile (today's App
+ * Visibility rows); the rest are always on. The idea: each app becomes
+ * the home for its own settings, the way Settings (formerly the "Agent
+ * Settings Page") already has per-tab, per-setting control. */
+interface AgentTabDef {
+  id: string;
+  label: string;
+}
+interface AgentAppDef {
+  id: string;
+  label: string;
+  /** Key into the page's `apps` state; absent = always on. */
+  toggleKey?: string;
+  group: "apps" | "appspace";
+  tabs?: AgentTabDef[];
+}
+
+const AGENT_APPS: AgentAppDef[] = [
+  { id: "desk", label: "Desk", group: "apps" },
+  { id: "contact-history", label: "Contact History", toggleKey: "contact-history", group: "apps" },
+  {
+    id: "search",
+    label: "Search",
+    toggleKey: "search",
+    group: "apps",
+    tabs: [
+      { id: "interactions", label: "Interactions" },
+      { id: "messages", label: "Messages" },
+      { id: "customers", label: "Customers" },
+      { id: "threads", label: "Threads" },
+    ],
+  },
+  { id: "queue", label: "Queue", toggleKey: "queue-counter", group: "apps" },
+  {
+    id: "directory",
+    label: "Directory",
+    group: "apps",
+    tabs: [
+      { id: "agents", label: "Agents" },
+      { id: "skills", label: "Skills" },
+      { id: "teams", label: "Teams" },
+      { id: "standard-address-book", label: "Standard Address Book" },
+    ],
+  },
+  { id: "schedule", label: "Schedule", toggleKey: "schedule", group: "apps", tabs: [{ id: "my-schedule", label: "My Schedule" }] },
+  {
+    id: "internal-chat",
+    label: "Internal Chat",
+    toggleKey: "conversations",
+    group: "apps",
+    tabs: [
+      { id: "favorites", label: "Favorites" },
+      { id: "recent-messages", label: "Recent Messages" },
+      { id: "groups", label: "Groups" },
+    ],
+  },
+  { id: "launch", label: "Launch", toggleKey: "launch", group: "apps" },
+  {
+    id: "wem",
+    label: "WEM",
+    toggleKey: "wem",
+    group: "apps",
+    tabs: [
+      { id: "my-schedule", label: "My Schedule" },
+      { id: "recent-interactions", label: "Recent Interactions" },
+      { id: "schedule-requests", label: "Schedule Requests" },
+      { id: "evaluations", label: "Evaluations" },
+      { id: "shift-bidding", label: "Shift Bidding" },
+      { id: "coaching-sessions", label: "Coaching Sessions" },
+    ],
+  },
+  {
+    id: "settings",
+    label: "Settings",
+    group: "apps",
+    tabs: [
+      { id: "login-voice", label: "Login & Voice Preferences" },
+      { id: "av-notifications", label: "A/V Notifications" },
+      { id: "display-keyboard", label: "Display & Keyboard" },
+      { id: "information", label: "Information" },
+      { id: "agent-skills", label: "Agent Skills" },
+      { id: "report-issue", label: "Report Issue" },
+    ],
+  },
+  { id: "custom-workspace", label: "Custom Workspace", toggleKey: "custom-workspace", group: "apps" },
+  { id: "reporting", label: "Reporting", toggleKey: "reporting", group: "apps" },
+  { id: "help", label: "Help", group: "apps" },
+  { id: "customer-card", label: "Customer Card", group: "appspace" },
+  { id: "multi-party", label: "Multi-party", group: "appspace" },
+  { id: "agent-assist", label: "Agent Assist", group: "appspace" },
+  { id: "copilot", label: "Copilot", group: "appspace" },
+  { id: "quick-responses", label: "Quick Responses", group: "appspace" },
+  { id: "screen-pop", label: "Screen Pop", group: "appspace" },
+];
+
+const DIGITAL_CHANNELS = [
+  { id: "email", label: "Email" },
+  { id: "webchat", label: "Webchat" },
+  { id: "whatsapp", label: "WhatsApp" },
+  { id: "sms", label: "SMS" },
+];
+
+/** Directory's areas map onto its existing filter chips, so the tree's
+ * per-area visibility and the "Search Filters" chips are one setting. */
+const DIRECTORY_TAB_CHIP: Record<string, string> = {
+  agents: "agents",
+  skills: "skills",
+  teams: "teams",
+  "standard-address-book": "standard-address-book",
+};
+
+/** The setting names inside each node — what tree search matches. Row
+ * labels must match `data-setting` on the rendered row so a search hit
+ * can scroll to and flash it. */
+const NODE_SETTINGS: Record<string, string[]> = {
+  "channel:voice": ["Outbound Calling", "Show Caller Phone Number"],
+  "channel:digital": ["Agent-to-Patron Typing Indicators", "Unassign & Dismiss Assignments"],
+  "channel:digital/email": ["Email Message Sort Order", "Send with Enter"],
+  "channel:digital/webchat": ["Agent-to-Patron Typing Indicators", "Send with Enter"],
+  "channel:digital/whatsapp": ["Agent-to-Patron Typing Indicators", "Send with Enter"],
+  "channel:digital/sms": ["Agent-to-Patron Typing Indicators", "Send with Enter"],
+  other: ["Agent Version", "Default Screen Size", "Closed Contact Confirmation", "Menu Navigation", "Left Menu Order", "App Space Menu Order"],
+  "app:search/interactions": ["Digital Contact Preview"],
+  "app:directory": ["Search Filters"],
+  "app:directory/agents": ["Unavailable Status"],
+  "app:directory/teams": ["Unavailable Status"],
+  "app:screen-pop": ["Always Take Focus"],
+  "app:settings/login-voice": [
+    "Softphone Volume",
+    "Auto Accept",
+    "Ringtone",
+    "Secondary Ringer Device",
+    "Secondary Ringer Delay",
+    "Microphone Noise Cancellation",
+    "Speaker Noise Cancellation",
+    "Jabra Call Control",
+  ],
+  "app:settings/av-notifications": ["New Voice Call", "New Agent Message", "New Digital Contact", "New Contact Reply", "End Chat or Call", "Tone"],
+  "app:settings/display-keyboard": [
+    "24 Hour Time",
+    "Panel Open in Browser: General",
+    "Panel Open in Browser: Page Action Only",
+    "Email Message Sort Order",
+    "Send with Enter",
+  ],
+};
+
+const REVIEW_ITEM_NODE: Record<ReviewItemKey, string> = {
+  "queue-counter": "app:queue",
+  "outbound-calling": "channel:voice",
+  "directory-app": "app:directory",
+};
+
+/** Title block at the top of every tree node's page: breadcrumb, title,
+ * and on the right the node's own visibility control. */
+const NodeHeader = React.forwardRef<
+  HTMLDivElement,
+  { crumb: string; title: string; titleTag?: React.ReactNode; right?: React.ReactNode; highlighted?: boolean; reviewBadge?: React.ReactNode }
+>(({ crumb, title, titleTag, right, highlighted, reviewBadge }, ref) => (
+  <div
+    ref={ref}
+    className={cn(
+      "flex items-start justify-between gap-4 rounded-lyra-sm",
+      highlighted && "bg-lyra-bg-active-subtle p-2 ring-1 ring-inset ring-lyra-border-active"
+    )}
+  >
+    <div className="flex flex-col gap-0.5">
+      <span className="text-[12px] leading-4 text-lyra-fg-secondary">{crumb}</span>
+      <h2 className="m-0 flex items-center gap-2 text-[18px] font-semibold leading-6 text-lyra-fg-default">
+        {title}
+        {titleTag}
+        {reviewBadge}
+      </h2>
+    </div>
+    {right}
+  </div>
+));
+NodeHeader.displayName = "NodeHeader";
+
+function VisibilitySwitch({
+  checked,
+  onChange,
+  onLabel,
+  offLabel,
+  ariaLabel,
+  tag,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  onLabel: string;
+  offLabel: string;
+  ariaLabel: string;
+  tag?: React.ReactNode;
+}) {
+  return (
+    <label className="flex flex-shrink-0 items-center gap-2">
+      <span className={cn("text-[12px] leading-4", checked ? "text-lyra-fg-secondary" : "font-medium text-lyra-fg-default")}>
+        {checked ? onLabel : offLabel}
+      </span>
+      {tag}
+      <Switch size="sm" checked={checked} onCheckedChange={onChange} aria-label={ariaLabel} />
+    </label>
+  );
+}
+
+function AlwaysOnPill() {
+  return (
+    <span className="flex-shrink-0 rounded-full border border-lyra-border-subtle px-2.5 py-0.5 text-[12px] leading-4 text-lyra-fg-secondary">
+      Always on
+    </span>
+  );
+}
+
+function EmptySettings({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="rounded-lyra-sm border border-dashed border-lyra-border-subtle px-4 py-6 text-center">
+      <p className="lyra-body-sm mx-auto max-w-[460px] text-lyra-fg-secondary">{children}</p>
+    </div>
+  );
+}
+
+/** A list of child nodes (an app's tabs, or Digital Channels' channels)
+ * shown on the parent's page: visibility switch per row, plus a link to
+ * open the child. */
+function ChildRows({
+  title,
+  rows,
+}: {
+  title: string;
+  rows: { id: string; label: string; visible: boolean; onVisibleChange: (v: boolean) => void; onOpen: () => void; disabled?: boolean }[];
+}) {
+  return (
+    <section>
+      <SectionHeader>{title}</SectionHeader>
+      <div className="flex flex-col rounded-b-lyra-sm border border-lyra-border-subtle">
+        {rows.map((r) => (
+          <div key={r.id} className="flex items-center gap-6 border-t border-lyra-border-subtle px-4 py-2.5 first:border-t-0">
+            <button
+              type="button"
+              onClick={r.onOpen}
+              className="flex w-[260px] flex-shrink-0 items-center gap-1 text-left text-[14px] font-bold leading-5 text-lyra-fg-default hover:text-lyra-fg-action"
+            >
+              {r.label}
+              <ChevronRight className="h-3.5 w-3.5 text-lyra-fg-disabled" strokeWidth={2} aria-hidden="true" />
+            </button>
+            <div className={cn("flex flex-1 items-center", r.disabled && "opacity-50")}>
+              <Switch
+                size="sm"
+                checked={r.visible}
+                onCheckedChange={r.onVisibleChange}
+                aria-label={`Show ${r.label} to agents`}
+              />
+              <span className="ml-2 text-[12px] text-lyra-fg-secondary">{r.visible ? "Visible" : "Hidden"}</span>
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** A setting that lives elsewhere but matters for this node — shown as a
+ * link so there's one place it's actually set. */
+function RelatedSettingRow({ label, where, onOpen }: { label: string; where: string; onOpen: () => void }) {
+  return (
+    <div data-setting={label} className="flex items-center gap-6 border-t border-lyra-border-subtle px-4 py-3 first:border-t-0">
+      <span className="w-[220px] flex-shrink-0 text-[14px] font-bold leading-5 text-lyra-fg-default">{label}</span>
+      <button type="button" onClick={onOpen} className="flex items-center gap-1 text-[13px] text-lyra-fg-action hover:underline">
+        Set in {where}
+        <ChevronRight className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
+/** Says why a node's settings won't reach agents (app off, tab or
+ * channel hidden) while keeping them editable underneath. */
+function HiddenNote({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex items-start gap-2 rounded-lyra-sm border border-lyra-border-subtle bg-lyra-bg-surface-container-subtle px-4 py-2.5 text-[12px] leading-4 text-lyra-fg-secondary">
+      <EyeOff className="mt-px h-3.5 w-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+      <span>{children}</span>
+    </div>
+  );
+}
+
 export function CreateDesktopProfilePage({
   mode = "create",
   initialAssignedTeamIds = [],
@@ -857,7 +1061,9 @@ export function CreateDesktopProfilePage({
   showAiDraftPreview = false,
   onOpenAssistant,
 }: CreateDesktopProfilePageProps) {
-  const [tab, setTab] = useState<"settings" | "teams" | "settings-page">(initialTab);
+  /* The tree replaced General + Agent Settings Page, so "settings-page"
+   * deep links now just select that app's node (see `selectedNode`). */
+  const [tab, setTab] = useState<"settings" | "teams">(initialTab === "teams" ? "teams" : "settings");
 
   /* Defaults reflect this build's one demo scenario — an AI agent
    * drafting a profile for a newly-uploaded new-hire cohort (see
@@ -906,17 +1112,23 @@ export function CreateDesktopProfilePage({
   const [typingIndicators, setTypingIndicators] = useState(true);
   const [quickBarAgentCustomization, setQuickBarAgentCustomization] = useState(true);
   const [screenPopAlwaysStealFocus, setScreenPopAlwaysStealFocus] = useState(false);
-  /* AW-35954 (27.2) — which tabs of the agent's Settings app are shown at all. */
-  const [settingsTabVisible, setSettingsTabVisible] = useState<Record<string, boolean>>({
-    "login-voice": true,
-    "av-notifications": true,
-    "display-keyboard": true,
-    information: true,
-    "agent-skills": true,
-    "report-issue": true,
-  });
-  const setTabVisible = (key: string) => (v: boolean) =>
-    setSettingsTabVisible((prev) => ({ ...prev, [key]: v }));
+  const [channels, setChannels] = useState<Record<string, boolean>>({ email: true, webchat: true, whatsapp: false, sms: true });
+  /* AW-35954 (27.2), generalized: any app's tab, keyed "appId/tabId",
+   * can be hidden from agents. Directory's areas are its existing filter
+   * chips rather than separate state, so the two can't disagree. */
+  const [tabVisible, setTabVisibleState] = useState<Record<string, boolean>>({});
+  function isTabVisible(appId: string, tabId: string) {
+    if (appId === "directory") return directoryApp.includes(DIRECTORY_TAB_CHIP[tabId]);
+    return tabVisible[`${appId}/${tabId}`] ?? true;
+  }
+  function setTabVisibility(appId: string, tabId: string, v: boolean) {
+    if (appId === "directory") {
+      const chip = DIRECTORY_TAB_CHIP[tabId];
+      setDirectoryApp((prev) => (v ? (prev.includes(chip) ? prev : [...prev, chip]) : prev.filter((c) => c !== chip)));
+      return;
+    }
+    setTabVisibleState((prev) => ({ ...prev, [`${appId}/${tabId}`]: v }));
+  }
   /* AW-67205 (27.2) — what the Directory app's Agents/Teams lists show
    * for an unavailable agent. Neither selected = generic "Unavailable".
    * The ticket hasn't settled one control vs. two; this shows two. */
@@ -1034,51 +1246,506 @@ export function CreateDesktopProfilePage({
     "directory-app": directoryAppRowRef,
   };
 
-  function jumpToReviewItem(key: ReviewItemKey) {
-    setPendingReviewJump(key);
+  /* ── Tree selection ──
+   * Every node's page stays mounted (just hidden), so settings inside
+   * the Settings app's tabs keep their state as the admin moves around. */
+  const [selectedNode, setSelectedNode] = useState<string>(() => {
+    if (initialFocusItem) return REVIEW_ITEM_NODE[initialFocusItem];
+    if (initialTab === "settings-page") return `app:settings/${initialSettingsPageInnerTab ?? "login-voice"}`;
+    return "channel:voice";
+  });
+  const [highlightSetting, setHighlightSetting] = useState<string | null>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const nodePagesRef = useRef<HTMLDivElement>(null);
+
+  function selectNode(id: string, setting?: string) {
+    setSelectedNode(id);
     setTab("settings");
+    setHighlightSetting(setting ?? null);
   }
 
-  // Runs after the "settings" tab has actually mounted (TabPanel unmounts
-  // inactive tabs entirely), so the target row's ref is guaranteed to
-  // exist by the time this scrolls to it — whether or not a tab switch
-  // was needed to get there.
+  function jumpToReviewItem(key: ReviewItemKey) {
+    setPendingReviewJump(key);
+    selectNode(REVIEW_ITEM_NODE[key]);
+  }
+
   useEffect(() => {
     if (!pendingReviewJump || tab !== "settings") return;
     reviewItemRefs[pendingReviewJump].current?.scrollIntoView({ behavior: "smooth", block: "center" });
     setPendingReviewJump(null);
-  }, [pendingReviewJump, tab]);
+  }, [pendingReviewJump, tab, selectedNode]);
 
-  /* ── Agent Settings Page deep link ──
-   * All 4 sections are always on the page now (see the "settings-page"
-   * `TabPanel` below) — a caller naming one via
-   * `initialSettingsPageInnerTab` gets scrolled to it rather than
-   * switched to it, same mechanics as `pendingReviewJump` above. */
-  const [pendingSettingsPageJump, setPendingSettingsPageJump] = useState(
-    initialSettingsPageInnerTab ?? null
-  );
-  const loginVoiceSectionRef = useRef<HTMLDivElement>(null);
-  const avNotificationsSectionRef = useRef<HTMLDivElement>(null);
-  const displayKeyboardSectionRef = useRef<HTMLDivElement>(null);
-  const reportIssueSectionRef = useRef<HTMLDivElement>(null);
-  const settingsPageSectionRefs: Record<
-    NonNullable<typeof initialSettingsPageInnerTab>,
-    React.RefObject<HTMLDivElement | null>
-  > = {
-    "login-voice": loginVoiceSectionRef,
-    "av-notifications": avNotificationsSectionRef,
-    "display-keyboard": displayKeyboardSectionRef,
-    "report-issue": reportIssueSectionRef,
-  };
-
+  // Opening a node starts at the top of its page — or, from a search hit,
+  // scrolls to that setting and briefly flashes it.
   useEffect(() => {
-    if (!pendingSettingsPageJump || tab !== "settings-page") return;
-    settingsPageSectionRefs[pendingSettingsPageJump].current?.scrollIntoView({
-      behavior: "smooth",
-      block: "start",
+    if (pendingReviewJump) return;
+    if (!highlightSetting) {
+      scrollRef.current?.scrollTo({ top: 0 });
+      return;
+    }
+    const page = nodePagesRef.current?.querySelector(`[data-node="${selectedNode}"]`);
+    const row = page?.querySelector<HTMLElement>(`[data-setting="${CSS.escape(highlightSetting)}"]`);
+    if (!row) return;
+    const flash = ["ring-2", "ring-inset", "ring-lyra-border-active", "bg-lyra-bg-active-subtle"];
+    row.scrollIntoView({ behavior: "smooth", block: "center" });
+    row.classList.add(...flash);
+    const t = setTimeout(() => row.classList.remove(...flash), 2200);
+    return () => {
+      clearTimeout(t);
+      row.classList.remove(...flash);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedNode, highlightSetting]);
+
+  /* ── Tree ── */
+  const appOff = (app: AgentAppDef) => (app.toggleKey ? !apps[app.toggleKey] : false);
+  const appNode = (app: AgentAppDef): TreeNode => ({
+    id: `app:${app.id}`,
+    label: app.label,
+    off: appOff(app),
+    meta: app.toggleKey ? undefined : "Always on",
+    settings: NODE_SETTINGS[`app:${app.id}`],
+    children: app.tabs?.map((t) => ({
+      id: `app:${app.id}/${t.id}`,
+      label: t.label,
+      off: appOff(app) || !isTabVisible(app.id, t.id),
+      settings: NODE_SETTINGS[`app:${app.id}/${t.id}`],
+    })),
+  });
+  const treeGroups: TreeGroup[] = [
+    {
+      label: "Channels",
+      nodes: [
+        { id: "channel:voice", label: "Voice Calls", settings: NODE_SETTINGS["channel:voice"] },
+        {
+          id: "channel:digital",
+          label: "Digital Channels",
+          settings: NODE_SETTINGS["channel:digital"],
+          children: DIGITAL_CHANNELS.map((c) => ({
+            id: `channel:digital/${c.id}`,
+            label: c.label,
+            off: !channels[c.id],
+            settings: NODE_SETTINGS[`channel:digital/${c.id}`],
+          })),
+        },
+      ],
+    },
+    { label: "Apps", nodes: AGENT_APPS.filter((a) => a.group === "apps").map(appNode) },
+    { label: "App Space", nodes: AGENT_APPS.filter((a) => a.group === "appspace").map(appNode) },
+    { label: "", nodes: [{ id: "other", label: "Other", settings: NODE_SETTINGS.other }] },
+  ];
+
+  /* ── AI assist (scripted for the POC) ──
+   * Reads the request clause by clause ("hide X, turn off Y and Z"),
+   * matches app, tab, channel and setting names, and proposes only the
+   * changes that would actually change something. Nothing is applied
+   * until the admin approves the list. */
+  const DEFAULT_OUTBOUND = ["ad-hoc", "agent", "address-book", "skill"];
+  interface AiTarget {
+    terms: string[];
+    label: string;
+    kind: "tab" | "toggle";
+    nodeId: string;
+    get: () => boolean;
+    set: (v: boolean) => void;
+  }
+  function aiTargets(): AiTarget[] {
+    const t: AiTarget[] = [];
+    for (const app of AGENT_APPS) {
+      if (app.toggleKey) {
+        const key = app.toggleKey;
+        t.push({
+          terms: [app.label.toLowerCase(), ...(app.id === "queue" ? ["queue counter"] : [])],
+          label: `${app.label} app`,
+          kind: "toggle",
+          nodeId: `app:${app.id}`,
+          get: () => apps[key],
+          set: (v) => setApps((prev) => ({ ...prev, [key]: v })),
+        });
+      }
+      for (const tab of app.tabs ?? []) {
+        const extra =
+          tab.id === "login-voice"
+            ? ["login and voice", "voice preferences", "voice tabs", "voice tab"]
+            : tab.id === "report-issue"
+              ? ["report an issue"]
+              : [];
+        t.push({
+          terms: [tab.label.toLowerCase(), ...extra],
+          label: `${tab.label} tab (${app.label})`,
+          kind: "tab",
+          nodeId: `app:${app.id}/${tab.id}`,
+          get: () => isTabVisible(app.id, tab.id),
+          set: (v) => setTabVisibility(app.id, tab.id, v),
+        });
+      }
+    }
+    for (const c of DIGITAL_CHANNELS) {
+      t.push({
+        terms: [c.label.toLowerCase(), ...(c.id === "webchat" ? ["web chat"] : c.id === "sms" ? ["text messag"] : [])],
+        label: `${c.label} channel`,
+        kind: "toggle",
+        nodeId: `channel:digital/${c.id}`,
+        get: () => channels[c.id],
+        set: (v) => setChannels((prev) => ({ ...prev, [c.id]: v })),
+      });
+    }
+    t.push({ terms: ["typing indicator"], label: "Agent-to-Patron Typing Indicators", kind: "toggle", nodeId: "channel:digital", get: () => typingIndicators, set: setTypingIndicators });
+    t.push({ terms: ["take focus", "screen pop"], label: "Screen Pop: Always Take Focus", kind: "toggle", nodeId: "app:screen-pop", get: () => screenPopAlwaysStealFocus, set: setScreenPopAlwaysStealFocus });
+    t.push({ terms: ["closed contact"], label: "Closed Contact Confirmation", kind: "toggle", nodeId: "other", get: () => closedContactConfirmation, set: setClosedContactConfirmation });
+    t.push({ terms: ["caller phone", "caller number"], label: "Show Caller Phone Number", kind: "toggle", nodeId: "channel:voice", get: () => showCallerPhoneNumber, set: setShowCallerPhoneNumber });
+    t.push({ terms: ["unassign"], label: "Unassign & Dismiss Assignments", kind: "toggle", nodeId: "channel:digital", get: () => unassignDismissAssignments, set: setUnassignDismissAssignments });
+    t.push({
+      terms: ["outbound"],
+      label: "Outbound Calling (all call types)",
+      kind: "toggle",
+      nodeId: "channel:voice",
+      get: () => outboundCalling.length > 0,
+      set: (v) => setOutboundCalling(v ? DEFAULT_OUTBOUND : []),
     });
-    setPendingSettingsPageJump(null);
-  }, [pendingSettingsPageJump, tab]);
+    return t;
+  }
+
+  function proposeChanges(text: string): Proposal[] {
+    const targets = aiTargets();
+    const byLabel = (label: string) => targets.find((x) => x.label === label);
+    const wanted = new Map<AiTarget, boolean>();
+    const lower = text.toLowerCase();
+
+    if (/new[\s-]?hire/.test(lower)) {
+      [["WEM app", false], ["Reporting app", false], ["Report Issue tab (Settings)", false], ["Information tab (Settings)", false]].forEach(
+        ([label, v]) => {
+          const tgt = byLabel(label as string);
+          if (tgt) wanted.set(tgt, v as boolean);
+        }
+      );
+    }
+
+    const pairs = targets
+      .flatMap((tgt) => tgt.terms.map((term) => ({ tgt, term })))
+      .sort((x, y) => y.term.length - x.term.length);
+    let verb: boolean | null = null;
+    for (const raw of lower.split(/,|;|\band\b|\.\s/)) {
+      let clause = ` ${raw} `;
+      if (/\b(hide|turn off|switch off|disable|remove|block|without|no)\b/.test(clause)) verb = false;
+      else if (/\b(show|turn on|switch on|enable|allow|give|unhide|add)\b/.test(clause)) verb = true;
+      for (const { tgt, term } of pairs) {
+        const i = clause.indexOf(term);
+        if (i < 0) continue;
+        wanted.set(tgt, verb ?? false);
+        clause = clause.slice(0, i) + " ".repeat(term.length) + clause.slice(i + term.length);
+      }
+    }
+
+    return [...wanted.entries()]
+      .filter(([tgt, v]) => tgt.get() !== v)
+      .map(([tgt, v], i) => ({
+        id: `${i}-${tgt.label}`,
+        label: `${tgt.kind === "tab" ? (v ? "Show" : "Hide") : v ? "Turn on" : "Turn off"} ${tgt.label}`,
+        nodeId: tgt.nodeId,
+        apply: () => tgt.set(v),
+      }));
+  }
+
+  /* ── One page per tree node ── */
+  const reviewBadgeFor = (note: string) => (aiDraftPreview ? <ReviewBadge note={note} /> : undefined);
+  const nodePages: [string, React.ReactNode][] = [];
+
+  nodePages.push([
+    "channel:voice",
+    <>
+      <NodeHeader crumb="Channels" title="Voice Calls" />
+      <section>
+        <SectionHeader>Voice settings</SectionHeader>
+        <div className="flex flex-col rounded-b-lyra-sm border border-lyra-border-subtle">
+          <SettingsFieldRow
+            label="Outbound Calling"
+            align="start"
+            ref={aiDraftPreview ? outboundCallingRowRef : undefined}
+            highlighted={aiDraftPreview}
+            reviewBadge={reviewBadgeFor("Trainees may not be ready for Transfer or Elevation yet — confirm which outbound actions this cohort should have.")}
+          >
+            <ToggleChipGroup options={OUTBOUND_CALLING_OPTIONS} values={outboundCalling} onValuesChange={setOutboundCalling} />
+          </SettingsFieldRow>
+          <SettingsFieldRow label="Show Caller Phone Number">
+            <Switch size="sm" checked={showCallerPhoneNumber} onCheckedChange={setShowCallerPhoneNumber} aria-label="Show Caller Phone Number" />
+          </SettingsFieldRow>
+        </div>
+      </section>
+    </>,
+  ]);
+
+  nodePages.push([
+    "channel:digital",
+    <>
+      <NodeHeader crumb="Channels" title="Digital Channels" />
+      <section>
+        <SectionHeader>Digital settings</SectionHeader>
+        <div className="flex flex-col rounded-b-lyra-sm border border-lyra-border-subtle">
+          <SettingsFieldRow label="Agent-to-Patron Typing Indicators" reviewBadge={<ReleaseTag release="27.2" jira="AW-61903" />}>
+            <Switch size="sm" checked={typingIndicators} onCheckedChange={setTypingIndicators} aria-label="Agent-to-Patron Typing Indicators" />
+          </SettingsFieldRow>
+          <SettingsFieldRow label="Unassign & Dismiss Assignments">
+            <Switch size="sm" checked={unassignDismissAssignments} onCheckedChange={setUnassignDismissAssignments} aria-label="Unassign & Dismiss Assignments" />
+          </SettingsFieldRow>
+        </div>
+      </section>
+      <ChildRows
+        title="Channels"
+        rows={DIGITAL_CHANNELS.map((c) => ({
+          id: c.id,
+          label: c.label,
+          visible: channels[c.id],
+          onVisibleChange: (v: boolean) => setChannels((prev) => ({ ...prev, [c.id]: v })),
+          onOpen: () => selectNode(`channel:digital/${c.id}`),
+        }))}
+      />
+    </>,
+  ]);
+
+  for (const c of DIGITAL_CHANNELS) {
+    const on = channels[c.id];
+    nodePages.push([
+      `channel:digital/${c.id}`,
+      <>
+        <NodeHeader
+          crumb="Channels › Digital Channels"
+          title={c.label}
+          right={
+            <VisibilitySwitch
+              checked={on}
+              onChange={(v) => setChannels((prev) => ({ ...prev, [c.id]: v }))}
+              onLabel="Channel available to agents"
+              offLabel="Channel off for agents"
+              ariaLabel={`Make ${c.label} available to agents`}
+            />
+          }
+        />
+        {!on && <HiddenNote>Agents in this profile won't handle {c.label} contacts. The related settings below still apply to the other channels.</HiddenNote>}
+        <section>
+          <SectionHeader>Related settings</SectionHeader>
+          <div className="flex flex-col rounded-b-lyra-sm border border-lyra-border-subtle">
+            {c.id === "email" ? (
+              <RelatedSettingRow
+                label="Email Message Sort Order"
+                where="Settings › Display & Keyboard"
+                onOpen={() => selectNode("app:settings/display-keyboard", "Email Message Sort Order")}
+              />
+            ) : (
+              <RelatedSettingRow
+                label="Agent-to-Patron Typing Indicators"
+                where="Digital Channels"
+                onOpen={() => selectNode("channel:digital", "Agent-to-Patron Typing Indicators")}
+              />
+            )}
+            <RelatedSettingRow
+              label="Send with Enter"
+              where="Settings › Display & Keyboard"
+              onOpen={() => selectNode("app:settings/display-keyboard", "Send with Enter")}
+            />
+          </div>
+        </section>
+      </>,
+    ]);
+  }
+
+  nodePages.push([
+    "other",
+    <>
+      <NodeHeader crumb="Not tied to one channel or app" title="Other" />
+      <section>
+        <SectionHeader>Workspace</SectionHeader>
+        <div className="flex flex-col rounded-b-lyra-sm border border-lyra-border-subtle">
+          <SettingsFieldRow label="Agent Version">
+            <Select options={AGENT_VERSION_OPTIONS} value={agentVersion} onValueChange={setAgentVersion} className="w-[220px]" />
+          </SettingsFieldRow>
+          <SettingsFieldRow label="Default Screen Size">
+            <Select options={SCREEN_SIZE_OPTIONS} value={screenSize} onValueChange={setScreenSize} className="w-[220px]" />
+          </SettingsFieldRow>
+          <SettingsFieldRow label="Closed Contact Confirmation">
+            <Switch size="sm" checked={closedContactConfirmation} onCheckedChange={setClosedContactConfirmation} aria-label="Closed Contact Confirmation" />
+          </SettingsFieldRow>
+        </div>
+      </section>
+      <section data-setting="Menu Navigation">
+        <SectionHeader>Menu Navigation</SectionHeader>
+        <div className="flex flex-col rounded-b-lyra-sm border border-lyra-border-subtle">
+          <NavigationOrderingRow
+            agentEditable={quickBarAgentCustomization}
+            onToggleAgentEditable={() => setQuickBarAgentCustomization((v) => !v)}
+            leftNavItems={leftNavItems}
+            leftNavOnCount={leftNavOnCount}
+            appSpaceItems={appSpaceItems}
+            appSpaceOnCount={appSpaceOnCount}
+            draggingKey={orderDrag?.key ?? null}
+            onDragStart={(list, key) => setOrderDrag({ list, key })}
+            onDragEnd={() => setOrderDrag(null)}
+            onNavDragEnter={dragNavOver}
+            onAppSpaceDragEnter={dragAppSpaceOver}
+            onNavMoveUp={(key) => moveNavItem(key, "up")}
+            onNavMoveDown={(key) => moveNavItem(key, "down")}
+            onAppSpaceMoveUp={(key) => moveAppSpaceItem(key, "up")}
+            onAppSpaceMoveDown={(key) => moveAppSpaceItem(key, "down")}
+            pinnedNav={pinnedNav}
+            pinnedAppSpace={pinnedAppSpace}
+            onToggleNavPin={(key) => togglePinned(setPinnedNav, key)}
+            onToggleAppSpacePin={(key) => togglePinned(setPinnedAppSpace, key)}
+          />
+        </div>
+      </section>
+    </>,
+  ]);
+
+  for (const app of AGENT_APPS) {
+    const off = appOff(app);
+    const groupLabel = app.group === "apps" ? "Apps" : "App Space";
+    const isQueueReview = aiDraftPreview && app.id === "queue";
+    const appSettings =
+      app.id === "directory" ? (
+        <section>
+          <SectionHeader>Directory settings</SectionHeader>
+          <div className="flex flex-col rounded-b-lyra-sm border border-lyra-border-subtle">
+            <SettingsFieldRow
+              label="Search Filters"
+              align="start"
+              ref={aiDraftPreview ? directoryAppRowRef : undefined}
+              highlighted={aiDraftPreview}
+              reviewBadge={reviewBadgeFor("Narrowed to this training team by default — confirm that's the right directory scope for new hires.")}
+            >
+              <ToggleChipGroup options={DIRECTORY_APP_OPTIONS} values={directoryApp} onValuesChange={setDirectoryApp} />
+            </SettingsFieldRow>
+          </div>
+        </section>
+      ) : app.id === "screen-pop" ? (
+        <section>
+          <SectionHeader>Screen Pop settings</SectionHeader>
+          <div className="flex flex-col rounded-b-lyra-sm border border-lyra-border-subtle">
+            <SettingsFieldRow label="Always Take Focus" reviewBadge={<ReleaseTag release="27.2" jira="AW-60819" />}>
+              <Switch size="sm" checked={screenPopAlwaysStealFocus} onCheckedChange={setScreenPopAlwaysStealFocus} aria-label="Screen Pop: Always Take Focus" />
+            </SettingsFieldRow>
+          </div>
+        </section>
+      ) : null;
+
+    nodePages.push([
+      `app:${app.id}`,
+      <>
+        <NodeHeader
+          ref={isQueueReview ? queueCounterRowRef : undefined}
+          highlighted={isQueueReview}
+          reviewBadge={isQueueReview ? reviewBadgeFor("Trainees may not need live Queue Counter visibility yet — confirm before enabling for this cohort.") : undefined}
+          crumb={groupLabel}
+          title={app.label}
+          right={
+            app.toggleKey ? (
+              <VisibilitySwitch
+                checked={!off}
+                onChange={(v) => setApps((prev) => ({ ...prev, [app.toggleKey!]: v }))}
+                onLabel="Available to agents"
+                offLabel="Off for agents"
+                ariaLabel={`Make ${app.label} available to agents`}
+              />
+            ) : (
+              <AlwaysOnPill />
+            )
+          }
+        />
+        {off && (
+          <HiddenNote>
+            {app.label}{app.tabs ? " and its tabs" : ""} won't appear in Agent Workspace. Its settings stay editable and apply again if it's turned back on.
+          </HiddenNote>
+        )}
+        {appSettings}
+        {app.tabs && (
+          <ChildRows
+            title="Tabs"
+            rows={app.tabs.map((t) => ({
+              id: t.id,
+              label: t.label,
+              visible: isTabVisible(app.id, t.id),
+              onVisibleChange: (v: boolean) => setTabVisibility(app.id, t.id, v),
+              onOpen: () => selectNode(`app:${app.id}/${t.id}`),
+              disabled: off,
+            }))}
+          />
+        )}
+        {!app.tabs && !appSettings && (
+          <EmptySettings>
+            No individual settings for {app.label} yet. As Desktop Profiles adds controls for this app, they'll live here.
+          </EmptySettings>
+        )}
+      </>,
+    ]);
+
+    for (const t of app.tabs ?? []) {
+      const visible = isTabVisible(app.id, t.id);
+      const key = `${app.id}/${t.id}`;
+      const governed =
+        key === "settings/login-voice" ? <LoginVoicePreferencesTab /> : key === "settings/av-notifications" ? <AVNotificationsTab /> : key === "settings/display-keyboard" ? <DisplayKeyboardTab /> : null;
+      const tabContent = governed ? (
+        <section>
+          <SectionHeader>Settings</SectionHeader>
+          {governed}
+        </section>
+      ) : key === "search/interactions" ? (
+        <section>
+          <SectionHeader>Settings</SectionHeader>
+          <div className="flex flex-col rounded-b-lyra-sm border border-lyra-border-subtle">
+            <SettingsFieldRow label="Digital Contact Preview" reviewBadge={<ReleaseTag release="27.1" jira="AW-64046" />}>
+              <Select options={DIGITAL_CONTACT_PREVIEW_OPTIONS} value={digitalContactPreview} onValueChange={setDigitalContactPreview} className="w-[220px]" />
+            </SettingsFieldRow>
+          </div>
+        </section>
+      ) : key === "directory/agents" || key === "directory/teams" ? (
+        <section>
+          <SectionHeader>Settings</SectionHeader>
+          <div className="flex flex-col rounded-b-lyra-sm border border-lyra-border-subtle">
+            <SettingsFieldRow label="Unavailable Status" align="start" reviewBadge={<ReleaseTag release="27.2" jira="AW-67205" />}>
+              <div className="flex flex-col gap-1.5">
+                <ToggleChipGroup options={UNAVAILABLE_STATUS_OPTIONS} values={unavailableStatusDisplay} onValuesChange={setUnavailableStatusDisplay} />
+                <span className="text-[11px] leading-4 text-lyra-fg-secondary">
+                  Neither shows a generic "Unavailable". Applies to both Agents and Teams.
+                </span>
+              </div>
+            </SettingsFieldRow>
+          </div>
+        </section>
+      ) : (
+        <EmptySettings>
+          {app.id === "settings"
+            ? "Nothing to configure here beyond whether agents see this tab."
+            : `No individual settings for ${t.label} yet. As Desktop Profiles adds controls for this tab, they'll live here.`}
+        </EmptySettings>
+      );
+
+      nodePages.push([
+        `app:${key}`,
+        <>
+          <NodeHeader
+            crumb={`${groupLabel} › ${app.label}`}
+            title={t.label}
+            titleTag={key === "settings/av-notifications" ? <ReleaseTag release="27.2" jira="AW-60814" /> : undefined}
+            right={
+              <VisibilitySwitch
+                checked={visible}
+                onChange={(v) => setTabVisibility(app.id, t.id, v)}
+                onLabel="Tab visible to agents"
+                offLabel="Tab hidden from agents"
+                ariaLabel={`Show the ${t.label} tab to agents`}
+                tag={app.id === "settings" ? <ReleaseTag release="27.2" jira="AW-35954" /> : undefined}
+              />
+            }
+          />
+          {off ? (
+            <HiddenNote>{app.label} is off for agents, so this tab won't appear either way. Its settings stay editable.</HiddenNote>
+          ) : !visible ? (
+            <HiddenNote>Hidden from agents. These settings still apply; agents just can't see or change them. Agent Access returns as set when the tab is shown.</HiddenNote>
+          ) : null}
+          <TabHiddenContext.Provider value={off || !visible}>{tabContent}</TabHiddenContext.Provider>
+        </>,
+      ]);
+    }
+  }
 
   /* ── Assigned Teams (edit mode only) ── */
   const [assignedTeamIds, setAssignedTeamIds] = useState<string[]>(initialAssignedTeamIds);
@@ -1140,7 +1807,7 @@ export function CreateDesktopProfilePage({
               )
             }
           >
-            <div className="flex flex-1 flex-col overflow-y-auto">
+            <div ref={scrollRef} className="flex flex-1 flex-col overflow-y-auto">
               {aiDraftPreview && (
                 <div className="mx-6 mt-4 flex items-start gap-3 rounded-lyra-md border border-lyra-border-active bg-lyra-bg-active-subtle px-4 py-3">
                   <AiIcon className="mt-0.5 h-5 w-5 flex-shrink-0" />
@@ -1176,14 +1843,11 @@ export function CreateDesktopProfilePage({
                   </div>
                 </div>
               )}
-              {/* Sticky so General / Agent Settings Page / Assigned Teams stay
-               * in reach however far down a long tab the admin scrolls. */}
+              {/* Sticky so Settings / Assigned Teams stay in reach however
+               * far down a long node page the admin scrolls. */}
               <TabList className="sticky top-0 z-10 bg-lyra-bg-surface-base px-6">
                 <Tab active={tab === "settings"} onClick={() => setTab("settings")}>
-                  General
-                </Tab>
-                <Tab active={tab === "settings-page"} onClick={() => setTab("settings-page")}>
-                  Agent Settings Page
+                  Settings
                 </Tab>
                 {mode === "edit" && (
                   <Tab active={tab === "teams"} onClick={() => setTab("teams")}>
@@ -1192,7 +1856,7 @@ export function CreateDesktopProfilePage({
                 )}
               </TabList>
 
-          <TabPanel active={tab === "settings"} className="flex flex-col gap-6 px-6 py-6">
+          <TabPanel active={tab === "settings"} className="flex flex-col gap-5 px-6 py-5">
             <div className="flex gap-6">
               <Input
                 label="Desktop Profile Name"
@@ -1210,197 +1874,23 @@ export function CreateDesktopProfilePage({
               />
             </div>
 
-            {/* ── Apps ──
-             * AW-61857, rev. 2 — these rows are plain again (on/off
-             * only). Reordering lives in its own "Navigation" section
-             * below instead — see `NavigationOrderingRow` above for
-             * why. Agent Settings Page moved out to its own top-level
-             * tab next to General (see the `TabList` above) — it's not
-             * an app toggle, so it no longer has a row here at all. */}
-            <section>
-              <SectionHeader>App Visibility</SectionHeader>
-              <div className="flex flex-col rounded-b-lyra-sm border border-lyra-border-subtle">
-                {APPS.map((app) => {
-                  const isReviewItem = aiDraftPreview && app.key === "queue-counter";
-                  return (
-                    <SettingsFieldRow
-                      key={app.key}
-                      label={app.label}
-                      ref={isReviewItem ? queueCounterRowRef : undefined}
-                      highlighted={isReviewItem}
-                      reviewBadge={
-                        isReviewItem ? (
-                          <ReviewBadge note="Trainees may not need live Queue Counter visibility yet — confirm before enabling for this cohort." />
-                        ) : undefined
-                      }
-                    >
-                      <Switch
-                        size="sm"
-                        checked={apps[app.key]}
-                        onCheckedChange={(v) => setApps((prev) => ({ ...prev, [app.key]: v }))}
-                        aria-label={app.label}
-                      />
-                    </SettingsFieldRow>
-                  );
-                })}
-              </div>
-            </section>
-
-            {/* ── Navigation ──
-             * Its own section now, between Apps and Additional Settings,
-             * rather than living as the last row inside Apps — it governs
-             * two whole lists (Left Nav / App Space), not a single
-             * on/off toggle, so it reads oddly folded into that grid. */}
-            <section>
-              <SectionHeader>Menu Navigation</SectionHeader>
-              <div className="flex flex-col rounded-b-lyra-sm border border-lyra-border-subtle">
-                <NavigationOrderingRow
-                  agentEditable={quickBarAgentCustomization}
-                  onToggleAgentEditable={() => setQuickBarAgentCustomization((v) => !v)}
-                  leftNavItems={leftNavItems}
-                  leftNavOnCount={leftNavOnCount}
-                  appSpaceItems={appSpaceItems}
-                  appSpaceOnCount={appSpaceOnCount}
-                  draggingKey={orderDrag?.key ?? null}
-                  onDragStart={(list, key) => setOrderDrag({ list, key })}
-                  onDragEnd={() => setOrderDrag(null)}
-                  onNavDragEnter={dragNavOver}
-                  onAppSpaceDragEnter={dragAppSpaceOver}
-                  onNavMoveUp={(key) => moveNavItem(key, "up")}
-                  onNavMoveDown={(key) => moveNavItem(key, "down")}
-                  onAppSpaceMoveUp={(key) => moveAppSpaceItem(key, "up")}
-                  onAppSpaceMoveDown={(key) => moveAppSpaceItem(key, "down")}
-                  pinnedNav={pinnedNav}
-                  pinnedAppSpace={pinnedAppSpace}
-                  onToggleNavPin={(key) => togglePinned(setPinnedNav, key)}
-                  onToggleAppSpacePin={(key) => togglePinned(setPinnedAppSpace, key)}
-                />
-              </div>
-            </section>
-
-            {/* ── Additional Settings ── */}
-            <section>
-              <SectionHeader>Additional Settings</SectionHeader>
-              <div className="flex flex-col rounded-b-lyra-sm border border-lyra-border-subtle">
-                <SettingsFieldRow label="Agent Version">
-                  <Select
-                    options={AGENT_VERSION_OPTIONS}
-                    value={agentVersion}
-                    onValueChange={setAgentVersion}
-                    className="w-[220px]"
-                  />
-                </SettingsFieldRow>
-                <SettingsFieldRow label="Default Screen Size">
-                  <Select
-                    options={SCREEN_SIZE_OPTIONS}
-                    value={screenSize}
-                    onValueChange={setScreenSize}
-                    className="w-[220px]"
-                  />
-                </SettingsFieldRow>
-                <SettingsFieldRow
-                  label="Directory App"
-                  align="start"
-                  ref={aiDraftPreview ? directoryAppRowRef : undefined}
-                  highlighted={aiDraftPreview}
-                  reviewBadge={
-                    aiDraftPreview ? (
-                      <ReviewBadge note="Narrowed to this training team by default — confirm that's the right directory scope for new hires." />
-                    ) : undefined
-                  }
-                >
-                  {/* AW-67205 (27.2) rides along inside the existing
-                   * Directory App row rather than adding a new row —
-                   * it's the same app, so it stays next to its filters. */}
-                  <div className="flex flex-col gap-2.5">
-                    <ToggleChipGroup
-                      options={DIRECTORY_APP_OPTIONS}
-                      values={directoryApp}
-                      onValuesChange={setDirectoryApp}
-                    />
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[12px] leading-4 text-lyra-fg-secondary">
-                        Unavailable agents show:
-                      </span>
-                      <ToggleChipGroup
-                        options={UNAVAILABLE_STATUS_OPTIONS}
-                        values={unavailableStatusDisplay}
-                        onValuesChange={setUnavailableStatusDisplay}
-                      />
-                      <span className="text-[11px] leading-4 text-lyra-fg-disabled">
-                        (neither = generic "Unavailable")
-                      </span>
-                      <ReleaseTag release="27.2" jira="AW-67205" />
-                    </div>
+            {/* ── Tree navigation (proto/settings-tree) ──
+             * Left: Ask AI + search + the tree. Right: the selected node's
+             * page. The left column sticks under the tab row so the tree
+             * stays in reach while a long page scrolls. */}
+            <div className="flex items-start gap-6">
+              <aside className="sticky top-[60px] flex max-h-[calc(100vh-190px)] w-[240px] flex-shrink-0 flex-col gap-3 overflow-y-auto pb-4 pr-1">
+                <AiAssistPanel propose={proposeChanges} onApplied={(applied) => applied[0] && selectNode(applied[0].nodeId)} />
+                <SettingsTree groups={treeGroups} selectedId={selectedNode} onSelect={selectNode} />
+              </aside>
+              <div ref={nodePagesRef} className="min-w-0 flex-1">
+                {nodePages.map(([id, page]) => (
+                  <div key={id} data-node={id} className={id === selectedNode ? "flex flex-col gap-5" : "hidden"}>
+                    {page}
                   </div>
-                </SettingsFieldRow>
-                <SettingsFieldRow
-                  label="Outbound Calling"
-                  align="start"
-                  ref={aiDraftPreview ? outboundCallingRowRef : undefined}
-                  highlighted={aiDraftPreview}
-                  reviewBadge={
-                    aiDraftPreview ? (
-                      <ReviewBadge note="Trainees may not be ready for Transfer or Elevation yet — confirm which outbound actions this cohort should have." />
-                    ) : undefined
-                  }
-                >
-                  <ToggleChipGroup
-                    options={OUTBOUND_CALLING_OPTIONS}
-                    values={outboundCalling}
-                    onValuesChange={setOutboundCalling}
-                  />
-                </SettingsFieldRow>
-                <SettingsFieldRow label="Closed Contact Confirmation">
-                  <Switch
-                    size="sm"
-                    checked={closedContactConfirmation}
-                    onCheckedChange={setClosedContactConfirmation}
-                    aria-label="Closed Contact Confirmation"
-                  />
-                </SettingsFieldRow>
-                <SettingsFieldRow label="Show Caller Phone Number">
-                  <Switch
-                    size="sm"
-                    checked={showCallerPhoneNumber}
-                    onCheckedChange={setShowCallerPhoneNumber}
-                    aria-label="Show Caller Phone Number"
-                  />
-                </SettingsFieldRow>
-                <SettingsFieldRow label="Unassign & Dismiss Assignments">
-                  <Switch
-                    size="sm"
-                    checked={unassignDismissAssignments}
-                    onCheckedChange={setUnassignDismissAssignments}
-                    aria-label="Unassign & Dismiss Assignments"
-                  />
-                </SettingsFieldRow>
-                <SettingsFieldRow label="Digital Contact Preview" reviewBadge={<ReleaseTag release="27.1" jira="AW-64046" />}>
-                  <Select
-                    options={DIGITAL_CONTACT_PREVIEW_OPTIONS}
-                    value={digitalContactPreview}
-                    onValueChange={setDigitalContactPreview}
-                    className="w-[220px]"
-                  />
-                </SettingsFieldRow>
-                <SettingsFieldRow label="Agent-to-Patron Typing Indicators" reviewBadge={<ReleaseTag release="27.2" jira="AW-61903" />}>
-                  <Switch
-                    size="sm"
-                    checked={typingIndicators}
-                    onCheckedChange={setTypingIndicators}
-                    aria-label="Agent-to-Patron Typing Indicators"
-                  />
-                </SettingsFieldRow>
-                <SettingsFieldRow label="Screen Pops Always Take Focus" reviewBadge={<ReleaseTag release="27.2" jira="AW-60819" />}>
-                  <Switch
-                    size="sm"
-                    checked={screenPopAlwaysStealFocus}
-                    onCheckedChange={setScreenPopAlwaysStealFocus}
-                    aria-label="Screen Pops Always Take Focus"
-                  />
-                </SettingsFieldRow>
+                ))}
               </div>
-            </section>
+            </div>
           </TabPanel>
 
           {mode === "edit" && (
@@ -1496,84 +1986,6 @@ export function CreateDesktopProfilePage({
             </TabPanel>
           )}
 
-          {/* ── Agent Settings Page (AW-35954) ──
-           * Admin-facing show/hide + lock control over the agent's own
-           * Settings app, mirroring that app's real sub-tabs (Login &
-           * Voice Preferences, A/V Notifications, Display & Keyboard),
-           * plus a 4th, "Report an Issue". Reuses the governance
-           * components from settings-page-tile.tsx rather than
-           * duplicating them, so the two stay in sync.
-           *
-           * A peer top-level tab next to General/Assigned Teams. Its own
-           * 4 areas are stacked sections (`SectionHeader` + content),
-           * same pattern as General's own App Visibility/Menu
-           * Navigation/Additional Settings — not a second tab bar or
-           * sub-nav, so there's only ever one level of tab-switching on
-           * this page. A deep link naming one section (see
-           * `initialSettingsPageInnerTab`) scrolls to it on mount rather
-           * than switching to it, since every section is always visible. */}
-          <TabPanel active={tab === "settings-page"} className="flex flex-col gap-6 px-6 py-6">
-            <p className="lyra-body-sm text-lyra-fg-secondary">
-              Each section is a tab in the agent's Settings app. Hide a tab to
-              remove it for agents entirely, or keep it and lock individual
-              settings with Agent Visible / Agent Editable.
-            </p>
-            <section ref={loginVoiceSectionRef} className="scroll-mt-14">
-              <SettingsTabHeader
-                title="Login & Voice Preferences"
-                visible={settingsTabVisible["login-voice"]}
-                onVisibleChange={setTabVisible("login-voice")}
-              />
-              <SettingsTabBody visible={settingsTabVisible["login-voice"]}>
-                <LoginVoicePreferencesTab />
-              </SettingsTabBody>
-            </section>
-            <section ref={avNotificationsSectionRef} className="scroll-mt-14">
-              <SettingsTabHeader
-                title="A/V Notifications"
-                titleTag={<ReleaseTag release="27.2" jira="AW-60814" />}
-                visible={settingsTabVisible["av-notifications"]}
-                onVisibleChange={setTabVisible("av-notifications")}
-              />
-              <SettingsTabBody visible={settingsTabVisible["av-notifications"]}>
-                <AVNotificationsTab />
-              </SettingsTabBody>
-            </section>
-            <section ref={displayKeyboardSectionRef} className="scroll-mt-14">
-              <SettingsTabHeader
-                title="Display & Keyboard"
-                visible={settingsTabVisible["display-keyboard"]}
-                onVisibleChange={setTabVisible("display-keyboard")}
-              />
-              <SettingsTabBody visible={settingsTabVisible["display-keyboard"]}>
-                <DisplayKeyboardTab />
-              </SettingsTabBody>
-            </section>
-            <section>
-              <SettingsTabHeader
-                title="Information"
-                visible={settingsTabVisible.information}
-                onVisibleChange={setTabVisible("information")}
-                standalone
-              />
-            </section>
-            <section>
-              <SettingsTabHeader
-                title="Agent Skills"
-                visible={settingsTabVisible["agent-skills"]}
-                onVisibleChange={setTabVisible("agent-skills")}
-                standalone
-              />
-            </section>
-            <section ref={reportIssueSectionRef} className="scroll-mt-14">
-              <SettingsTabHeader
-                title="Report Issue"
-                visible={settingsTabVisible["report-issue"]}
-                onVisibleChange={setTabVisible("report-issue")}
-                standalone
-              />
-            </section>
-          </TabPanel>
             </div>
           </AdminShell>
       </ContentArea>
